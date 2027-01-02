@@ -2,6 +2,9 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { Children, isValidElement } from 'react'
+import { useTranslation } from 'react-i18next'
+import { propertyList_i18n_namespace } from './PropertyList.i18n'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { cn } from '@/utils'
 
 /**
@@ -10,7 +13,7 @@ import { cn } from '@/utils'
  * read-only. Editing happens in the page's form, not here.
  */
 export function PropertiesPanel({
-  title = 'Properties',
+  title,
   children,
   className,
 }: {
@@ -18,6 +21,7 @@ export function PropertiesPanel({
   children: React.ReactNode
   className?: string
 }) {
+  const { t } = useTranslation(propertyList_i18n_namespace)
   return (
     <section
       className={cn(
@@ -26,7 +30,7 @@ export function PropertiesPanel({
       )}
     >
       <h2 className="border-b border-border-strong bg-surface-muted px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-fg-muted">
-        {title}
+        {title ?? t('properties')}
       </h2>
       {children}
     </section>
@@ -59,6 +63,8 @@ function isSet(value: React.ReactNode): boolean {
  * do not push the filled ones down the page.
  */
 export function PropertyList({ children }: { children: React.ReactNode }) {
+  const { t } = useTranslation(propertyList_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const rows = Children.toArray(children).flatMap((child) =>
     isValidElement<PropertyProps>(child) ? [child.props] : [],
   )
@@ -85,9 +91,11 @@ export function PropertyList({ children }: { children: React.ReactNode }) {
       ))}
       {unset.length > 0 && (
         <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-3 px-3 py-1.5">
-          <dt className="text-fg-subtle">Not set ({unset.length})</dt>
+          <dt className="text-fg-subtle">
+            {t('notSet', { count: unset.length })}
+          </dt>
           <dd className="min-w-0 text-fg-subtle">
-            {unset.map((row) => row.label).join(', ')}
+            {unset.map((row) => row.label).join(tc('listSeparator'))}
           </dd>
         </div>
       )}

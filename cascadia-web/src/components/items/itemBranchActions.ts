@@ -2,9 +2,13 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { BRANCH_TYPES } from '@cascadia/commons/versioning/branch-types'
+import { itemBranchActions_i18n_namespace } from './itemBranchActions.i18n'
 import type { VersionContext } from '@/hooks/useVersionContext'
 import type { BranchDetail } from '@/query/options/branches'
 import { apiFetch } from '@/api/client'
+import { i18n } from '@/i18n'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
+import { getItemTypeLabel } from '@/items/item-type-ui'
 
 export type ItemDeleteIntent =
   | { kind: 'item' }
@@ -17,8 +21,8 @@ export type ItemDeleteIntent =
 
 export interface ItemBranchActions {
   needsCheckout: boolean
-  editButtonLabel: 'Edit' | 'Edit on Branch' | 'Revise'
-  deleteButtonLabel: 'Delete' | 'Remove from ECO'
+  editButtonLabel: string
+  deleteButtonLabel: string
   deleteIntent: ItemDeleteIntent
   deleteTitle: string
   deleteDescription: string
@@ -51,14 +55,18 @@ export function resolveItemBranchActions({
   context: VersionContext
   branch?: BranchDetail
 }): ItemBranchActions {
-  const itemDisplay = itemNumber || `this ${itemLabel.toLowerCase()}`
+  const t = i18n.getFixedT(null, itemBranchActions_i18n_namespace)
+  const tc = i18n.getFixedT(null, common_i18n_namespace)
+  const translatedItemLabel = getItemTypeLabel(itemLabel)
+  const lowerItemLabel = translatedItemLabel.toLowerCase()
+  const itemDisplay =
+    itemNumber || t('thisItemOfType', { item: lowerItemLabel })
   const needsCheckout =
     !isCreateMode && context.type === 'main' && isMainProtected
-  const editButtonLabel = needsCheckout
-    ? isReleasedFamily
-      ? 'Revise'
-      : 'Edit on Branch'
-    : 'Edit'
+  let editButtonLabel: string
+  if (!needsCheckout) editButtonLabel = tc('edit')
+  else if (isReleasedFamily) editButtonLabel = tc('revise')
+  else editButtonLabel = tc('editOnBranch')
 
   if (
     context.type === 'branch' &&
@@ -67,51 +75,62 @@ export function resolveItemBranchActions({
     branch.changeOrderItemId &&
     itemMasterId
   ) {
+    let suffix: string
+    if (existsOnMain === false) {
+      suffix = t('ecoExistsOnly', { item: lowerItemLabel })
+    } else if (existsOnMain === true) {
+      suffix = t('ecoMainKept', { item: translatedItemLabel })
+    } else {
+      suffix = t('ecoDiscard', { item: lowerItemLabel })
+    }
+    const description = t('removeEcoDescription', {
+      item: itemDisplay,
+      branch: branch.name,
+    })
     return {
       needsCheckout,
       editButtonLabel,
-      deleteButtonLabel: 'Remove from ECO',
+      deleteButtonLabel: tc('removeFromEco'),
       deleteIntent: {
         kind: 'change-order',
         changeOrderId: branch.changeOrderItemId,
         itemMasterId,
       },
-      deleteTitle: `Remove ${itemLabel} from ECO`,
-      deleteDescription:
-        `Remove ${itemDisplay} from ${branch.name}? ` +
-        `Its unreleased changes and checkout on this ECO will be discarded. ` +
-        (existsOnMain === false
-          ? `This ${itemLabel.toLowerCase()} exists only on this ECO; there is no version on main to preserve.`
-          : existsOnMain === true
-            ? `The ${itemLabel} on main will not be deleted.`
-            : `Confirm that you want to discard this ECO's version of the ${itemLabel.toLowerCase()}.`),
+      deleteTitle: t('removeEcoTitle', { item: translatedItemLabel }),
+      deleteDescription: `${description} ${suffix}`,
     }
   }
 
   if (context.type === 'branch' && context.branchId) {
+    let suffix: string
+    if (existsOnMain === false) {
+      suffix = t('branchExistsOnly', { item: lowerItemLabel })
+    } else if (existsOnMain === true) {
+      suffix = t('branchMainKept', { item: translatedItemLabel })
+    } else {
+      suffix = t('branchDiscard', { item: lowerItemLabel })
+    }
+    const description = t('deleteBranchDescription', {
+      item: itemDisplay,
+      branch: branch?.name ?? t('thisBranch'),
+    })
     return {
       needsCheckout,
       editButtonLabel,
-      deleteButtonLabel: 'Delete',
+      deleteButtonLabel: tc('delete'),
       deleteIntent: { kind: 'branch', branchId: context.branchId },
-      deleteTitle: `Delete ${itemLabel} on Branch`,
-      deleteDescription:
-        `Delete ${itemDisplay} on ${branch?.name ?? 'this branch'}? ` +
-        (existsOnMain === false
-          ? `This ${itemLabel.toLowerCase()} exists only on this branch; there is no version on main to preserve.`
-          : existsOnMain === true
-            ? `The ${itemLabel} on main will not be deleted until the branch is formally applied.`
-            : `The selected branch version of the ${itemLabel.toLowerCase()} will be discarded.`),
+      deleteTitle: t('deleteBranchTitle', { item: translatedItemLabel }),
+      deleteDescription: `${description} ${suffix}`,
     }
   }
 
   return {
     needsCheckout,
     editButtonLabel,
-    deleteButtonLabel: 'Delete',
+    deleteButtonLabel: tc('delete'),
     deleteIntent: { kind: 'item' },
-    deleteTitle: `Delete ${itemLabel}`,
-    deleteDescription: `Are you sure you want to delete ${itemDisplay}? This action cannot be undone.`,
+    deleteTitle: t('deleteItemTitle', { item: translatedItemLabel }),
+    deleteDescription: t('deleteItemDescription', { item: itemDisplay }),
   }
 }
 

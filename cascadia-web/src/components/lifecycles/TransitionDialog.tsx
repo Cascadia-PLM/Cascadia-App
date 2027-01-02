@@ -3,15 +3,18 @@
 
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import { ArrowRight, Check, Loader2 } from 'lucide-react'
 import { ReleaseFieldChanges } from './ReleaseFieldChanges'
 import { ReleaseLineChanges } from './ReleaseLineChanges'
 import { inReadingOrder } from './release-order'
 import { TraceImpactSummary } from './TraceImpactSummary'
+import { transitionDialog_i18n_namespace } from './TransitionDialog.i18n'
 import type {
   AvailableTransition,
   LifecycleState,
 } from '@cascadia/commons/lifecycles/types'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   Badge,
   Button,
@@ -62,6 +65,8 @@ export function TransitionDialog({
   onConfirm,
   isSubmitting = false,
 }: TransitionDialogProps) {
+  const { t } = useTranslation(transitionDialog_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   // The transition the user actually clicked. Every button used to open this
   // dialog with nothing chosen, so pressing "Approve" made you pick Approve
   // again from a list that also offered Cancel.
@@ -87,7 +92,7 @@ export function TransitionDialog({
   }, [isOpen, initialTransitionId, availableTransitions])
 
   const selectedTransition = availableTransitions.find(
-    (t) => t.transition.id === selectedTransitionId,
+    (transition) => transition.transition.id === selectedTransitionId,
   )
 
   const getTargetState = (toStateId: string) => {
@@ -155,16 +160,18 @@ export function TransitionDialog({
         )}
       >
         <DialogHeader>
-          <DialogTitle>Sign Off Workflow</DialogTitle>
+          <DialogTitle>{t('signOffWorkflow')}</DialogTitle>
           <DialogDescription>
-            Transition {changeOrderNumber} to the next workflow step
+            {t('transitionDescription', { number: changeOrderNumber })}
           </DialogDescription>
         </DialogHeader>
 
         <div className="min-h-0 overflow-y-auto py-4 space-y-4">
           {/* Current State */}
           <div>
-            <label className="text-sm font-medium text-fg">Current State</label>
+            <label className="text-sm font-medium text-fg">
+              {t('currentState')}
+            </label>
             <div className="mt-1">
               <Badge
                 className={cn('border', getStateColor(currentState.color))}
@@ -178,8 +185,8 @@ export function TransitionDialog({
           <div>
             <label className="text-sm font-medium text-fg">
               {availableTransitions.length === 1
-                ? 'Target State'
-                : 'Select Target State'}
+                ? t('targetState')
+                : t('selectTargetState')}
             </label>
             <div className="mt-2 space-y-2">
               {availableTransitions.map((at) => {
@@ -245,7 +252,8 @@ export function TransitionDialog({
                       <div className="mt-1 ml-2 text-xs text-danger-fg">
                         {failedGuards.map((g, idx) => (
                           <div key={idx}>
-                            {g.errorMessage || `Guard "${g.guardName}" failed`}
+                            {g.errorMessage ||
+                              t('guardFailed', { name: g.guardName })}
                           </div>
                         ))}
                       </div>
@@ -260,12 +268,12 @@ export function TransitionDialog({
           {isReleaseTransition && (
             <div className="rounded-lg border border-warning-border bg-warning-soft p-3">
               <div className="text-sm font-medium text-warning-fg mb-2">
-                Release Preview
+                {t('releasePreview')}
               </div>
               {loadingPreview && !releasePreview ? (
                 <div className="flex items-center gap-2 text-sm text-warning-fg">
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  Loading preview...
+                  {t('loadingPreview')}
                 </div>
               ) : releasePreview ? (
                 <div
@@ -301,8 +309,10 @@ export function TransitionDialog({
                     </div>
                   )}
                   <div className="text-warning-fg">
-                    {(releasePreview.designs ?? []).length} design(s),{' '}
-                    {releasePreview.totalItems} item(s) will be merged to main
+                    {t('mergeToMain', {
+                      designs: (releasePreview.designs ?? []).length,
+                      items: releasePreview.totalItems,
+                    })}
                   </div>
                   {(releasePreview.designs ?? []).map((design) => {
                     const items = inReadingOrder(design.items ?? [])
@@ -313,10 +323,10 @@ export function TransitionDialog({
                       >
                         <span className="font-medium">{design.designName}</span>
                         {' — '}
-                        {items.length} item(s)
+                        {t('itemsCount', { count: items.length })}
                         {items.length > 0 && (
                           <span>
-                            , revisions:{' '}
+                            {t('revisionsPrefix')}
                             {items
                               .map(
                                 (r) =>
@@ -337,8 +347,7 @@ export function TransitionDialog({
                 </div>
               ) : (
                 <div className="text-sm text-warning-fg">
-                  This transition will merge ECO changes to main and assign
-                  revisions.
+                  {t('transitionWillMerge')}
                 </div>
               )}
             </div>
@@ -348,12 +357,10 @@ export function TransitionDialog({
           {isCancelTransition && (
             <div className="rounded-lg border border-danger-border bg-danger-soft p-3">
               <div className="text-sm font-medium text-danger-fg mb-1">
-                This will abandon {changeOrderNumber}
+                {t('abandonTitle', { number: changeOrderNumber })}
               </div>
               <div className="text-sm text-danger-fg">
-                Nothing is merged to main and no revisions are assigned. The
-                change order&apos;s branches are archived for audit, and the
-                work on them is not released.
+                {t('abandonDescription')}
               </div>
             </div>
           )}
@@ -361,12 +368,12 @@ export function TransitionDialog({
           {/* Comments */}
           <div>
             <label className="text-sm font-medium text-fg">
-              Comments (Optional)
+              {t('commentsOptional')}
             </label>
             <Textarea
               value={comments}
               onChange={(e) => setComments(e.target.value)}
-              placeholder="Add any notes about this transition..."
+              placeholder={t('commentsPlaceholder')}
               rows={3}
               className="mt-1"
               disabled={isSubmitting}
@@ -380,7 +387,7 @@ export function TransitionDialog({
             onClick={handleClose}
             disabled={isSubmitting}
           >
-            Cancel
+            {tc('cancel')}
           </Button>
           <Button
             onClick={handleConfirm}
@@ -391,7 +398,7 @@ export function TransitionDialog({
               releaseBlocked
             }
           >
-            {isSubmitting ? 'Processing...' : 'Confirm Transition'}
+            {isSubmitting ? t('processing') : t('confirmTransition')}
           </Button>
         </DialogFooter>
       </DialogContent>

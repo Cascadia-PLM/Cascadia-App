@@ -4,6 +4,7 @@
 import { Link } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import {
   ArrowLeft,
   Box,
@@ -15,6 +16,7 @@ import {
   X,
 } from 'lucide-react'
 import { changeOrderTypeSchema } from '@cascadia/commons/items/types/change-order'
+import { changeOrderDetail_i18n_namespace } from './ChangeOrderDetail.i18n'
 import type { ChangeOrder } from '@cascadia/commons/items/types/change-order'
 import { DetailHeader, PageContainer } from '@/components/layout'
 import {
@@ -24,6 +26,7 @@ import {
 import { ItemHistoryTab } from '@/components/items/ItemHistoryTab'
 import { StateBadge } from '@/components/items/StateBadge'
 import { ChangeOrderHistoryGraphView as ChangeOrderHistoryGraphView } from '@/components/change-orders/ChangeOrderHistoryGraphView'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { useVersionContext } from '@/hooks/useVersionContext'
 import { useLifecyclePhases } from '@/hooks/useLifecyclePhases'
 import { FileList, FileUploadZone } from '@/components/vault'
@@ -93,13 +96,6 @@ const CHANGE_TYPE_OPTIONS = changeOrderTypeSchema.options.map((value) => ({
   value,
   label: value,
 }))
-
-const PRIORITY_OPTIONS = [
-  { value: 'low', label: 'Low' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'high', label: 'High' },
-  { value: 'critical', label: 'Critical' },
-]
 
 const priorityVariant = (priority: string) => {
   const variants: Record<
@@ -184,11 +180,20 @@ export function ChangeOrderDetail({
   activeTab = 'overview',
   onTabChange,
 }: ChangeOrderDetailProps) {
+  const { t } = useTranslation(changeOrderDetail_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const invalidate = useInvalidateResources()
   const { confirm } = useAlertDialog()
   const { handleError, showSuccess } = useErrorHandler()
 
   const isCreateMode = !initialChangeOrder?.id
+
+  const priorityOptions = [
+    { value: 'low', label: tc('low') },
+    { value: 'medium', label: tc('medium') },
+    { value: 'high', label: tc('high') },
+    { value: 'critical', label: tc('critical') },
+  ]
 
   const [changeOrder, setChangeOrder] = useState<ChangeOrder>(
     () => initialChangeOrder || createEmptyChangeOrder(),
@@ -349,10 +354,13 @@ export function ChangeOrderDetail({
     if (!onDelete || !currentChangeOrder.id) return
 
     confirm({
-      title: 'Delete Change Order',
-      description: `Are you sure you want to delete ${currentChangeOrder.itemNumber}? This action cannot be undone.`,
-      actionLabel: 'Delete',
-      cancelLabel: 'Cancel',
+      title: t('deleteTitle'),
+      description: t('deleteDescription', {
+        // Deleting requires an id, so this is a persisted change order with a server-assigned number.
+        itemNumber: currentChangeOrder.itemNumber!,
+      }),
+      actionLabel: tc('delete'),
+      cancelLabel: tc('cancel'),
       variant: 'destructive',
       onConfirm: onDelete,
     })
@@ -360,17 +368,17 @@ export function ChangeOrderDetail({
 
   // In create mode, only show Overview tab
   const tabs = isCreateMode
-    ? [{ value: 'overview', label: 'Overview' }]
+    ? [{ value: 'overview', label: tc('overview') }]
     : [
-        { value: 'overview', label: 'Overview' },
-        { value: 'affected-items', label: 'Affected Items' },
-        { value: 'conflicts', label: 'Conflicts' },
-        { value: 'impact', label: 'Impact' },
-        { value: 'approvals', label: 'Approvals' },
+        { value: 'overview', label: tc('overview') },
+        { value: 'affected-items', label: t('affectedItems') },
+        { value: 'conflicts', label: t('conflicts') },
+        { value: 'impact', label: t('impact') },
+        { value: 'approvals', label: t('approvals') },
         // The value is the tab's search-param key and stays; the label
         // matches the sidebar (remediation plan, Decision 8).
-        { value: 'workflow', label: 'Lifecycle' },
-        { value: 'history', label: 'History' },
+        { value: 'workflow', label: t('lifecycle') },
+        { value: 'history', label: tc('history') },
       ]
 
   return (
@@ -381,7 +389,7 @@ export function ChangeOrderDetail({
             <Button
               variant="outline"
               size="icon"
-              aria-label="Back to change orders"
+              aria-label={t('backToChangeOrders')}
             >
               <ArrowLeft className="h-4 w-4" />
             </Button>
@@ -389,8 +397,8 @@ export function ChangeOrderDetail({
         }
         title={
           isCreateMode
-            ? 'Create New Change Order'
-            : currentChangeOrder.itemNumber || 'New Change Order'
+            ? t('createTitle')
+            : currentChangeOrder.itemNumber || t('newChangeOrder')
         }
         badges={
           <>
@@ -413,8 +421,12 @@ export function ChangeOrderDetail({
         }
         summary={
           isCreateMode
-            ? 'Enter the details for the new change order'
-            : `Revision ${currentChangeOrder.revision} · ${currentChangeOrder.name || 'Unnamed'}`
+            ? t('createSummary')
+            : t('revisionWithName', {
+                // Persisted change orders always have a revision; create mode is handled above.
+                revision: currentChangeOrder.revision!,
+                name: currentChangeOrder.name || tc('unnamed'),
+              })
         }
       >
         {!isCreateMode && !isEditing && currentChangeOrder.id && (
@@ -431,24 +443,22 @@ export function ChangeOrderDetail({
               disabled={isSubmitting}
             >
               <X className="h-4 w-4 mr-2" />
-              Cancel
+              {tc('cancel')}
             </Button>
             <Button
               onClick={handleSave}
               disabled={isSubmitting || !hasRequiredDesigns}
               title={
-                hasRequiredDesigns
-                  ? undefined
-                  : 'Select at least one affected design'
+                hasRequiredDesigns ? undefined : t('selectAtLeastOneDesign')
               }
               data-testid="change-order-submit"
             >
               <Save className="h-4 w-4 mr-2" />
               {isSubmitting
-                ? 'Saving...'
+                ? tc('saving')
                 : isCreateMode
-                  ? 'Create Change Order'
-                  : 'Save Changes'}
+                  ? t('createTitle')
+                  : tc('saveChanges')}
             </Button>
           </>
         ) : (
@@ -457,7 +467,7 @@ export function ChangeOrderDetail({
               <>
                 <Button variant="outline" onClick={handleEdit}>
                   <Edit className="h-4 w-4 mr-2" />
-                  Edit
+                  {tc('edit')}
                 </Button>
                 {onDelete && isDeletable && (
                   <DropdownMenu>
@@ -465,7 +475,7 @@ export function ChangeOrderDetail({
                       <Button
                         variant="outline"
                         size="icon"
-                        aria-label="More actions"
+                        aria-label={tc('moreActions')}
                       >
                         <MoreHorizontal className="h-4 w-4" />
                       </Button>
@@ -476,7 +486,7 @@ export function ChangeOrderDetail({
                         className="text-danger-fg focus:text-danger-fg"
                       >
                         <Trash2 className="mr-2 h-4 w-4" />
-                        Delete
+                        {tc('delete')}
                       </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
@@ -517,25 +527,25 @@ export function ChangeOrderDetail({
                 <>
                   <Card>
                     <CardHeader>
-                      <CardTitle>Overview</CardTitle>
+                      <CardTitle>{tc('overview')}</CardTitle>
                       <CardDescription>
-                        General information about this change order
+                        {t('overviewDescription')}
                       </CardDescription>
                     </CardHeader>
                     <CardContent>
                       <FieldList className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         {isCreateMode ? (
                           <ViewEditStatic
-                            label="Change Order Number"
+                            label={t('changeOrderNumber')}
                             value={
                               <span className="text-fg-muted">
-                                Auto-generated on creation
+                                {t('autoGenerated')}
                               </span>
                             }
                           />
                         ) : (
                           <ViewEditText
-                            label="Item Number"
+                            label={tc('itemNumber')}
                             value={currentChangeOrder.itemNumber}
                             onChange={(v) => updateField('itemNumber', v)}
                             isEditing={false}
@@ -543,7 +553,7 @@ export function ChangeOrderDetail({
                           />
                         )}
                         <ViewEditSelect
-                          label="Change Type"
+                          label={tc('changeType')}
                           value={changeOrder.changeType}
                           onChange={(v) => updateField('changeType', v)}
                           isEditing={isEditing}
@@ -551,15 +561,15 @@ export function ChangeOrderDetail({
                           required
                         />
                         <ViewEditBadge
-                          label="Priority"
+                          label={tc('priority')}
                           value={changeOrder.priority}
                           onChange={(v) => updateField('priority', v)}
                           isEditing={isEditing}
-                          options={PRIORITY_OPTIONS}
+                          options={priorityOptions}
                           variant={priorityVariant}
                         />
                         <ViewEditStatic
-                          label="Risk Level"
+                          label={tc('riskLevel')}
                           value={
                             currentChangeOrder.riskLevel ? (
                               <Badge
@@ -570,42 +580,42 @@ export function ChangeOrderDetail({
                                 {currentChangeOrder.riskLevel.toUpperCase()}
                               </Badge>
                             ) : (
-                              'Not Assessed'
+                              t('notAssessed')
                             )
                           }
                         />
                         <ViewEditText
-                          label="Name"
+                          label={tc('name')}
                           value={changeOrder.name}
                           onChange={(v) => updateField('name', v)}
                           isEditing={isEditing}
-                          placeholder="Change order name"
+                          placeholder={t('changeOrderNamePlaceholder')}
                           required
                           className="md:col-span-2"
                           data-testid="change-order-name"
                         />
                         <ViewEditTextarea
-                          label="Description"
+                          label={tc('description')}
                           value={changeOrder.description}
                           onChange={(v) => updateField('description', v)}
                           isEditing={isEditing}
-                          placeholder="Describe the change..."
+                          placeholder={t('describeChangePlaceholder')}
                           className="md:col-span-2"
                         />
                         <ViewEditTextarea
-                          label="Reason for Change"
+                          label={tc('reasonForChange')}
                           value={changeOrder.reasonForChange}
                           onChange={(v) => updateField('reasonForChange', v)}
                           isEditing={isEditing}
-                          placeholder="Why is this change needed?"
+                          placeholder={t('whyNeededPlaceholder')}
                           className="md:col-span-2"
                         />
                         <ViewEditTextarea
-                          label="Impact Description"
+                          label={tc('impactDescription')}
                           value={changeOrder.impactDescription}
                           onChange={(v) => updateField('impactDescription', v)}
                           isEditing={isEditing}
-                          placeholder="What will be affected?"
+                          placeholder={t('whatAffectedPlaceholder')}
                           className="md:col-span-2"
                         />
                       </FieldList>
@@ -620,20 +630,18 @@ export function ChangeOrderDetail({
               {isCreateMode && (
                 <Card>
                   <CardHeader>
-                    <CardTitle>Affected Designs</CardTitle>
+                    <CardTitle>{t('affectedDesigns')}</CardTitle>
                     <CardDescription>
-                      Select one or more designs that this change order will
-                      affect. ECO branches will be created for each selected
-                      design.
+                      {t('affectedDesignsDescription')}
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-4">
                     {/* Search Input */}
                     <div>
-                      <Label>Search Designs</Label>
+                      <Label>{t('searchDesigns')}</Label>
                       <Input
                         type="text"
-                        placeholder="Search by code or name..."
+                        placeholder={t('searchByCodeOrName')}
                         value={designSearchQuery}
                         onChange={(e) => setDesignSearchQuery(e.target.value)}
                       />
@@ -643,7 +651,7 @@ export function ChangeOrderDetail({
                     {selectedDesigns.length > 0 && (
                       <div className="p-3 bg-accent-soft rounded-lg">
                         <Label className="text-xs text-accent-fg">
-                          Selected ({selectedDesigns.length})
+                          {tc('selected', { count: selectedDesigns.length })}
                         </Label>
                         <div className="flex flex-wrap gap-2 mt-2">
                           {selectedDesigns.map((design) => (
@@ -664,13 +672,13 @@ export function ChangeOrderDetail({
                     <div className="border border-border-strong rounded-lg max-h-60 overflow-y-auto auto-hide-scroll">
                       {loadingDesigns ? (
                         <div className="p-4 text-center text-sm text-fg-muted">
-                          Loading designs...
+                          {t('loadingDesigns')}
                         </div>
                       ) : filteredDesigns.length === 0 ? (
                         <div className="p-4 text-center text-sm text-fg-muted">
                           {availableDesigns.length === 0
-                            ? 'No designs available.'
-                            : 'No designs match your search.'}
+                            ? t('noDesignsAvailable')
+                            : t('noDesignsMatchSearch')}
                         </div>
                       ) : (
                         <div className="divide-y divide-border">
@@ -763,7 +771,7 @@ export function ChangeOrderDetail({
               {!isCreateMode && currentChangeOrder.id && (
                 <Card>
                   <CardHeader>
-                    <CardTitle>Files</CardTitle>
+                    <CardTitle>{tc('files')}</CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-4">
                     <FileUploadZone
@@ -775,13 +783,13 @@ export function ChangeOrderDetail({
                       }
                       onUploadComplete={() => {
                         showSuccess(
-                          'File uploaded',
-                          'File has been uploaded successfully',
+                          t('uploadedTitle'),
+                          t('uploadedDescription'),
                         )
                         void invalidate('files')
                       }}
                       onUploadError={(error) =>
-                        handleError(error, { title: 'Upload failed' })
+                        handleError(error, { title: tc('uploadFailed') })
                       }
                     />
                     <FileList
@@ -815,7 +823,7 @@ export function ChangeOrderDetail({
                   >
                     <CardHeader className="pb-3">
                       <CollapsibleTrigger className="hover:opacity-70">
-                        <CardTitle>Custom Attributes</CardTitle>
+                        <CardTitle>{tc('customAttributes')}</CardTitle>
                       </CollapsibleTrigger>
                     </CardHeader>
                     <CollapsibleContent>
@@ -838,7 +846,7 @@ export function ChangeOrderDetail({
                           </FieldList>
                         ) : (
                           <p className="text-sm text-fg-muted">
-                            No custom attributes defined.
+                            {tc('noCustomAttributes')}
                           </p>
                         )}
                       </CardContent>
@@ -852,14 +860,14 @@ export function ChangeOrderDetail({
                 <Card>
                   <CardHeader>
                     <CollapsibleTrigger className="hover:opacity-70">
-                      <CardTitle>Metadata</CardTitle>
+                      <CardTitle>{tc('metadata')}</CardTitle>
                     </CollapsibleTrigger>
                   </CardHeader>
                   <CollapsibleContent>
                     <CardContent>
                       <FieldList className="space-y-3">
                         <ViewEditStatic
-                          label="Created"
+                          label={tc('created')}
                           value={
                             currentChangeOrder.createdAt
                               ? new Date(
@@ -869,7 +877,7 @@ export function ChangeOrderDetail({
                           }
                         />
                         <ViewEditStatic
-                          label="Last Modified"
+                          label={tc('lastModified')}
                           value={
                             currentChangeOrder.modifiedAt
                               ? new Date(
@@ -879,7 +887,7 @@ export function ChangeOrderDetail({
                           }
                         />
                         <ViewEditStatic
-                          label="Submitted"
+                          label={t('submitted')}
                           value={
                             currentChangeOrder.submittedAt
                               ? new Date(
@@ -889,7 +897,7 @@ export function ChangeOrderDetail({
                           }
                         />
                         <ViewEditStatic
-                          label="Approved"
+                          label={t('approved')}
                           value={
                             currentChangeOrder.approvedAt
                               ? new Date(
@@ -901,12 +909,12 @@ export function ChangeOrderDetail({
                         {!isCreateMode && (
                           <>
                             <ViewEditStatic
-                              label="Master ID"
+                              label={tc('masterId')}
                               value={currentChangeOrder.masterId}
                               mono
                             />
                             <ViewEditStatic
-                              label="Change Order ID"
+                              label={t('changeOrderId')}
                               value={currentChangeOrder.id}
                               mono
                             />
@@ -981,7 +989,7 @@ export function ChangeOrderDetail({
             {currentChangeOrder.id && workflowStructure ? (
               <Card>
                 <CardHeader>
-                  <CardTitle>Lifecycle</CardTitle>
+                  <CardTitle>{t('lifecycle')}</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <div className="h-[600px] border rounded-lg overflow-hidden">
@@ -1000,9 +1008,7 @@ export function ChangeOrderDetail({
             ) : (
               <Card>
                 <CardContent className="py-8">
-                  <p className="text-center text-fg-muted">
-                    No workflow associated with this change order
-                  </p>
+                  <p className="text-center text-fg-muted">{t('noWorkflow')}</p>
                 </CardContent>
               </Card>
             )}

@@ -8,10 +8,19 @@ import type { ChatDialogKind } from '@cascadia/commons/ai/dialogs'
 /** How each dialog kind presents itself: the button's icon and fallback label. */
 export const DIALOG_KIND_META: Record<
   ChatDialogKind,
-  { label: string; Icon: LucideIcon; large: boolean }
+  {
+    labelKey:
+      'viewResults' | 'viewGraph' | 'fillInDetails' | 'seeSuggestedActions'
+    Icon: LucideIcon
+    large: boolean
+  }
 > = {
-  'data-grid': { label: 'View results', Icon: Table2, large: true },
-  graph: { label: 'View graph', Icon: Waypoints, large: true },
-  form: { label: 'Fill in details', Icon: ClipboardList, large: false },
-  actions: { label: 'See suggested actions', Icon: ListChecks, large: false },
+  'data-grid': { labelKey: 'viewResults', Icon: Table2, large: true },
+  graph: { labelKey: 'viewGraph', Icon: Waypoints, large: true },
+  form: { labelKey: 'fillInDetails', Icon: ClipboardList, large: false },
+  actions: {
+    labelKey: 'seeSuggestedActions',
+    Icon: ListChecks,
+    large: false,
+  },
 }

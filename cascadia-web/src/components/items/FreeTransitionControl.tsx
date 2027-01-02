@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
+import { useTranslation } from 'react-i18next'
 
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { freeTransitionControl_i18n_namespace } from './FreeTransitionControl.i18n'
 import type { FinalKind } from '@cascadia/commons/lifecycles/types'
 import { Button } from '@/components/ui'
 import { apiFetch } from '@/api/client'
@@ -50,6 +52,7 @@ export function FreeTransitionControl({
   transition,
   className,
 }: FreeTransitionControlProps) {
+  const { t: tr } = useTranslation(freeTransitionControl_i18n_namespace)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -73,7 +76,7 @@ export function FreeTransitionControl({
       }
       onTransitioned?.()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Transition failed')
+      setError(e instanceof Error ? e.message : tr('transitionFailed'))
     } finally {
       setBusy(false)
     }
@@ -100,7 +103,7 @@ export function FreeTransitionControl({
             }
             disabled={busy}
             onClick={() => run(t)}
-            title={`Transition to ${t.toStateName}`}
+            title={tr('transitionTo', { state: t.toStateName })}
           >
             {t.name}
           </Button>

@@ -3,7 +3,9 @@
 
 import { createFileRoute, useNavigate, useRouter } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
+import { taskDetailRoute_i18n_namespace } from './$id.i18n'
 import type { Task } from '@cascadia/commons/items/types/task'
 import type { TaskDetailTab } from '@/components/tasks/TaskDetail'
 import { TASK_DETAIL_TABS, TaskDetail } from '@/components/tasks/TaskDetail'
@@ -23,6 +25,7 @@ export const Route = createFileRoute('/tasks/$id')({
 })
 
 function TaskDetailPage() {
+  const { t } = useTranslation(taskDetailRoute_i18n_namespace)
   const router = useRouter()
   const navigate = useNavigate()
   const { showSuccess } = useErrorHandler()
@@ -42,8 +45,8 @@ function TaskDetailPage() {
     })
 
     showSuccess(
-      'Task updated',
-      `${updatedTask.itemNumber} has been updated successfully`,
+      t('updatedTitle'),
+      t('updatedDescription', { itemNumber: updatedTask.itemNumber }),
     )
     await invalidate('tasks')
   }
@@ -55,7 +58,10 @@ function TaskDetailPage() {
       method: 'DELETE',
     })
 
-    showSuccess('Task deleted', `${task.itemNumber} has been deleted`)
+    showSuccess(
+      t('deletedTitle'),
+      t('deletedDescription', { itemNumber: task.itemNumber }),
+    )
     await invalidate('tasks')
     navigate({ to: '/tasks' })
   }

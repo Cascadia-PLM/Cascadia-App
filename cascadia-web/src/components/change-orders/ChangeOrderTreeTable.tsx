@@ -3,13 +3,16 @@
 
 import { Check, ExternalLink, Minus, Plus } from 'lucide-react'
 import { useNavigate } from '@tanstack/react-router'
+import { useTranslation } from 'react-i18next'
 import { formatRevision } from '@cascadia/commons/types/lifecycle'
+import { changeOrderTreeTable_i18n_namespace } from './ChangeOrderTreeTable.i18n'
 import type { BOMTreeNode } from '@/components/bom/types'
 import type { ColumnDefinition } from '@/components/bom/BomTreeView'
 import { Badge } from '@/components/ui'
 import { BomTreeView } from '@/components/bom/BomTreeView'
 import { getItemDetailPath } from '@/items/item-type-ui'
 import { StateBadge } from '@/components/items/StateBadge'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   ContextMenuItem,
   ContextMenuSeparator,
@@ -106,15 +109,17 @@ export function ChangeOrderTreeTable({
   columnFilters,
   onColumnFilterChange,
 }: ChangeOrderTreeTableProps) {
+  const { t } = useTranslation(changeOrderTreeTable_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const navigate = useNavigate()
 
   const columns: Array<ColumnDefinition> = [
     {
       id: 'item',
-      label: 'Item',
+      label: tc('item'),
       width: 'flex-[2] min-w-[200px]',
       filterType: 'text',
-      filterPlaceholder: 'Filter by item number...',
+      filterPlaceholder: t('filterByItemNumber'),
       renderCell: (node) => (
         <>
           <span className="font-mono text-xs font-medium text-fg truncate">
@@ -124,7 +129,9 @@ export function ChangeOrderTreeTable({
             <Badge
               variant="outline"
               className="font-mono text-xs text-warning-fg border-warning-border flex-shrink-0"
-              title={`From ${node.designName || node.designCode}`}
+              title={t('fromDesign', {
+                design: node.designName || node.designCode,
+              })}
             >
               {node.designCode}
             </Badge>
@@ -139,21 +146,21 @@ export function ChangeOrderTreeTable({
     },
     {
       id: 'name',
-      label: 'Name',
+      label: tc('name'),
       width: 'flex-[2] min-w-[150px]',
       filterType: 'text',
-      filterPlaceholder: 'Filter by name...',
+      filterPlaceholder: t('filterByName'),
       renderCell: (node) => (
         <span className="truncate text-fg-secondary">{node.name}</span>
       ),
     },
     {
       id: 'rev',
-      label: 'Rev',
+      label: tc('revision'),
       width: 'w-16 flex-shrink-0',
       align: 'center',
       filterType: 'text',
-      filterPlaceholder: 'Filter by rev...',
+      filterPlaceholder: t('filterByRev'),
       renderCell: (node) => (
         <span className="font-mono text-xs text-fg-secondary">
           {formatRevision(node.revision)}
@@ -162,7 +169,7 @@ export function ChangeOrderTreeTable({
     },
     {
       id: 'state',
-      label: 'State',
+      label: tc('lifecycleState'),
       width: 'w-24 flex-shrink-0',
       align: 'center',
       // The tree spans item types, each with its own lifecycle: a free text
@@ -178,7 +185,7 @@ export function ChangeOrderTreeTable({
     },
     {
       id: 'action',
-      label: 'Action',
+      label: tc('action'),
       width: 'w-28 flex-shrink-0',
       align: 'center',
       filterType: 'multiSelect',
@@ -227,20 +234,20 @@ export function ChangeOrderTreeTable({
             }
           >
             <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
-            View
+            {tc('view')}
           </ContextMenuItem>
         )}
         {(showAddChild || showAddToChangeOrder) && <ContextMenuSeparator />}
         {showAddChild && (
           <ContextMenuItem onClick={() => onAddChild(node)}>
             <Plus className="mr-1.5 h-3.5 w-3.5" />
-            Add Child
+            {t('addChild')}
           </ContextMenuItem>
         )}
         {showAddToChangeOrder && (
           <ContextMenuItem onClick={() => onAddToChangeOrder(node)}>
             <Plus className="mr-1.5 h-3.5 w-3.5" />
-            Add to ECO
+            {t('addToEco')}
           </ContextMenuItem>
         )}
       </>

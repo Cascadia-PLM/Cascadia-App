@@ -2,18 +2,21 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { SlidersHorizontal, Trash2 } from 'lucide-react'
 import {
   conditionFromSelections,
   normalizeOptionApplicability,
   optionConditionKey,
 } from '@cascadia/commons/types/variants'
+import { fileApplicabilityPicker_i18n_namespace } from './FileApplicabilityPicker.i18n'
 import type {
   Make,
   OptionApplicability,
   OptionCondition,
   OptionModel,
 } from '@cascadia/commons/types/variants'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { ConditionPicker } from '@/components/variants/ConditionPicker'
 import { OptionConditionChips } from '@/components/variants/OptionConditionChips'
 import {
@@ -49,6 +52,8 @@ export function FileApplicabilityPicker({
   disabled?: boolean
   compact?: boolean
 }) {
+  const { t } = useTranslation(fileApplicabilityPicker_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState<OptionApplicability | null>(value ?? null)
   const [custom, setCustom] = useState<OptionCondition | null>(null)
@@ -102,14 +107,19 @@ export function FileApplicabilityPicker({
           size="sm"
           disabled={disabled}
           className={cn(compact && 'h-8 px-2')}
-          title="File applicability"
+          title={t('title')}
         >
           <SlidersHorizontal className="h-4 w-4" />
           {!compact && (
             <span className="ml-2">
               {value
-                ? `${value.any.length} applicability rule${value.any.length === 1 ? '' : 's'}`
-                : 'All executions'}
+                ? t(
+                    value.any.length === 1
+                      ? 'ruleCount_one'
+                      : 'ruleCount_other',
+                    { count: value.any.length },
+                  )
+                : tc('allExecutions')}
             </span>
           )}
         </Button>
@@ -120,22 +130,19 @@ export function FileApplicabilityPicker({
       >
         <div className="space-y-4">
           <div>
-            <div className="text-sm font-medium">File applicability</div>
-            <p className="text-xs text-fg-muted">
-              Common files are used by every execution. Otherwise the file is
-              used when any rule below matches the selected options.
-            </p>
+            <div className="text-sm font-medium">{t('title')}</div>
+            <p className="text-xs text-fg-muted">{t('description')}</p>
           </div>
 
           <label className="flex items-center gap-2 text-sm cursor-pointer">
             <Checkbox checked={!draft} onCheckedChange={() => setDraft(null)} />
-            Common to all executions
+            {t('commonToAll')}
           </label>
 
           {activeMakes.length > 0 && (
             <div className="space-y-2">
               <div className="text-xs font-medium text-fg-secondary">
-                Execution shortcuts
+                {t('executionShortcuts')}
               </div>
               <div className="grid grid-cols-2 gap-2">
                 {activeMakes.map((make) => {
@@ -167,7 +174,7 @@ export function FileApplicabilityPicker({
           {draft && (
             <div className="space-y-2">
               <div className="text-xs font-medium text-fg-secondary">
-                Current rules
+                {t('currentRules')}
               </div>
               {draft.any.map((condition, index) => (
                 <div
@@ -181,7 +188,7 @@ export function FileApplicabilityPicker({
                     size="icon"
                     className="h-7 w-7 shrink-0"
                     onClick={() => removeAt(index)}
-                    title="Remove rule"
+                    title={t('removeRule')}
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </Button>
@@ -192,7 +199,7 @@ export function FileApplicabilityPicker({
 
           <div className="space-y-2 rounded-md border border-border p-3">
             <div className="text-xs font-medium text-fg-secondary">
-              Add an option rule
+              {t('addOptionRule')}
             </div>
             <ConditionPicker
               model={model}
@@ -211,7 +218,7 @@ export function FileApplicabilityPicker({
                   setCustom(null)
                 }}
               >
-                Add rule
+                {t('addRule')}
               </Button>
             </div>
           </div>
@@ -223,10 +230,10 @@ export function FileApplicabilityPicker({
               size="sm"
               onClick={() => setOpen(false)}
             >
-              Cancel
+              {tc('cancel')}
             </Button>
             <Button type="button" size="sm" onClick={save}>
-              Save
+              {tc('save')}
             </Button>
           </div>
         </div>

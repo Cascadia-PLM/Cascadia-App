@@ -3,7 +3,9 @@
 
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { Plus } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
+import { changeOrdersList_i18n_namespace } from './index.i18n'
 import type { ChangeOrder } from '@cascadia/commons/items/types/change-order'
 import type { ItemFilters } from '@/query'
 import { PageContainer, PageHeader } from '@/components/layout'
@@ -21,6 +23,7 @@ import {
   useInvalidateResources,
 } from '@/query'
 import { apiFetch } from '@/api/client'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   LifecycleStateChips,
   selectedStateIds,
@@ -90,6 +93,8 @@ export const Route = createFileRoute('/change-orders/')({
 })
 
 function ChangeOrdersListPage() {
+  const { t } = useTranslation(changeOrdersList_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const navigate = useNavigate()
   const { confirm } = useAlertDialog()
   const { handleError, showSuccess } = useErrorHandler()
@@ -115,10 +120,12 @@ function ChangeOrdersListPage() {
     if (!changeOrder.id) return
 
     confirm({
-      title: 'Delete Change Order',
-      description: `Are you sure you want to delete ${changeOrder.itemNumber}? This action cannot be undone.`,
-      actionLabel: 'Delete',
-      cancelLabel: 'Cancel',
+      title: t('deleteTitle'),
+      description: t('deleteDescription', {
+        itemNumber: changeOrder.itemNumber,
+      }),
+      actionLabel: tc('delete'),
+      cancelLabel: tc('cancel'),
       variant: 'destructive',
       onConfirm: async () => {
         try {
@@ -127,12 +134,12 @@ function ChangeOrdersListPage() {
           })
 
           showSuccess(
-            'Change order deleted',
-            `${changeOrder.itemNumber} has been deleted`,
+            t('deletedTitle'),
+            t('deletedDescription', { itemNumber: changeOrder.itemNumber }),
           )
           await invalidate('change-orders')
         } catch (error) {
-          handleError(error, { title: 'Failed to delete change order' })
+          handleError(error, { title: t('deleteFailed') })
         }
       },
     })
@@ -140,11 +147,11 @@ function ChangeOrdersListPage() {
 
   return (
     <PageContainer>
-      <PageHeader title="Change Orders">
+      <PageHeader title={tc('changeOrders')}>
         <Link to="/change-orders/new">
           <Button>
             <Plus className="h-4 w-4 mr-2" />
-            Create Change Order
+            {t('createChangeOrder')}
           </Button>
         </Link>
       </PageHeader>

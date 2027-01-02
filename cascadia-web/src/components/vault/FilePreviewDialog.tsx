@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
+import { useTranslation } from 'react-i18next'
 import type { PreviewableFile } from '@/components/vault/FilePreview'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   Dialog,
   DialogContent,
@@ -36,12 +38,13 @@ export function FilePreviewDialog({
   file,
   onOpenChange,
 }: FilePreviewDialogProps) {
+  const { t } = useTranslation(common_i18n_namespace)
   return (
     <Dialog open={file !== null} onOpenChange={onOpenChange}>
       <DialogContent className="grid-rows-[auto_1fr] overflow-hidden sm:h-[90vh] max-w-6xl">
         <DialogHeader className="pr-8">
           <DialogTitle className="truncate">
-            {file?.originalFileName ?? 'Preview'}
+            {file?.originalFileName ?? t('preview')}
           </DialogTitle>
           {file && (
             <DialogDescription>

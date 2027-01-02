@@ -5,6 +5,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import '@xyflow/react/dist/style.css'
 import { AlertCircle, GitBranch, Loader2 } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import {
   Background,
   Controls,
@@ -12,6 +13,7 @@ import {
   ReactFlow,
   ReactFlowProvider,
 } from '@xyflow/react'
+import { changeOrderHistoryGraphView_i18n_namespace } from './ChangeOrderHistoryGraphView.i18n'
 import type { Node } from '@xyflow/react'
 import type {
   CommitGraphData,
@@ -97,6 +99,7 @@ function layoutChangeOrderGraph(
 function ChangeOrderHistoryGraphViewInner({
   changeOrderId,
 }: ChangeOrderHistoryGraphViewProps) {
+  const { t } = useTranslation(changeOrderHistoryGraphView_i18n_namespace)
   const { theme } = useTheme()
   // Null until the user picks: the server draws the first affected design, and
   // the switcher below reflects that back rather than a second render setting
@@ -113,9 +116,7 @@ function ChangeOrderHistoryGraphViewInner({
       pickedDesignId,
     ),
   )
-  const error = isError
-    ? 'Failed to load the change order history graph. Please try again.'
-    : null
+  const error = isError ? t('loadFailed') : null
 
   const selectedDesignId =
     pickedDesignId ?? graphData?.affectedDesigns[0]?.designId ?? null
@@ -187,9 +188,7 @@ function ChangeOrderHistoryGraphViewInner({
         <CardContent className="py-4">
           <div className="flex items-center gap-3">
             <AlertCircle className="h-5 w-5 text-warning-fg" />
-            <p className="text-warning-fg">
-              {error || 'No history data available'}
-            </p>
+            <p className="text-warning-fg">{error || t('noHistory')}</p>
           </div>
         </CardContent>
       </Card>
@@ -202,10 +201,11 @@ function ChangeOrderHistoryGraphViewInner({
         <CardContent className="py-12">
           <div className="text-center space-y-3">
             <GitBranch className="h-12 w-12 mx-auto text-fg-subtle" />
-            <h3 className="text-lg font-medium text-fg">No ECO Branches</h3>
+            <h3 className="text-lg font-medium text-fg">
+              {t('noEcoBranches')}
+            </h3>
             <p className="text-sm text-fg-secondary max-w-md mx-auto">
-              This ECO has not been submitted yet. ECO branches are created when
-              the ECO is submitted for review.
+              {t('noEcoBranchesDescription')}
             </p>
           </div>
         </CardContent>
@@ -226,19 +226,19 @@ function ChangeOrderHistoryGraphViewInner({
       <div className="flex items-center gap-1.5">
         <div className="w-3 h-3 rounded-full bg-warning" />
         <span className="text-fg-secondary">
-          {selectedDesign?.branchName || 'Change-order branch'}
+          {selectedDesign?.branchName || t('changeOrderBranch')}
         </span>
       </div>
       <div className="flex items-center gap-1.5">
         <div className="w-6 h-0.5 bg-surface-stronger" />
-        <span className="text-fg-secondary">parent</span>
+        <span className="text-fg-secondary">{t('parentEdge')}</span>
       </div>
       <div className="flex items-center gap-1.5">
         <div
           className="w-6 h-0.5 bg-warning"
           style={{ borderStyle: 'dashed' }}
         />
-        <span className="text-fg-secondary">merge</span>
+        <span className="text-fg-secondary">{t('mergeEdge')}</span>
       </div>
     </div>
   )
@@ -249,11 +249,8 @@ function ChangeOrderHistoryGraphViewInner({
       {graphData.affectedDesigns.length > 1 && (
         <Card>
           <CardHeader>
-            <CardTitle>Design Selection</CardTitle>
-            <CardDescription>
-              This ECO affects multiple designs. Select a design to view its
-              branch history.
-            </CardDescription>
+            <CardTitle>{t('designSelection')}</CardTitle>
+            <CardDescription>{t('designSelectionDescription')}</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="flex flex-wrap gap-2">
@@ -278,8 +275,10 @@ function ChangeOrderHistoryGraphViewInner({
 
       {/* Graph */}
       <FullscreenGraphWrapper
-        title={`Branch History: ${selectedDesign?.designName || ''}`}
-        subtitle={`${nodes.length} commit${nodes.length !== 1 ? 's' : ''}`}
+        title={t('branchHistory', {
+          design: selectedDesign?.designName || '',
+        })}
+        subtitle={t('commitCount', { count: nodes.length })}
         inlineHeight="600px"
         footer={legend}
       >

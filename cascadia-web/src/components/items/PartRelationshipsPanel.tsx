@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
+import { useTranslation } from 'react-i18next'
 
 import { useMemo, useState } from 'react'
 import { useQueries, useQuery } from '@tanstack/react-query'
@@ -11,6 +12,7 @@ import {
   Plus,
   Table as TableIcon,
 } from 'lucide-react'
+import { partRelationshipsPanel_i18n_namespace } from './PartRelationshipsPanel.i18n'
 import { AddRelationshipDialog } from './AddRelationshipDialog'
 import { EditRelationshipDialog } from './EditRelationshipDialog'
 import { NewRelationshipTypeDialog } from './NewRelationshipTypeDialog'
@@ -29,6 +31,7 @@ import type {
   WhereUsedNode,
 } from './part-relationships/types'
 import type { Part } from '@cascadia/commons/items/types/part'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   Badge,
   Button,
@@ -84,6 +87,8 @@ export function PartRelationshipsPanel({
   branchId,
   readOnly = false,
 }: PartRelationshipsPanelProps) {
+  const { t } = useTranslation(partRelationshipsPanel_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { theme } = useTheme()
   const { confirm } = useAlertDialog()
   const { handleError } = useErrorHandler()
@@ -240,10 +245,10 @@ export function PartRelationshipsPanel({
 
   const handleRemoveRelationship = (relationshipId: string) => {
     confirm({
-      title: 'Remove Relationship',
-      description: 'Are you sure you want to remove this relationship?',
-      actionLabel: 'Remove',
-      cancelLabel: 'Cancel',
+      title: t('removeTitle'),
+      description: t('removeDescription'),
+      actionLabel: tc('remove'),
+      cancelLabel: tc('cancel'),
       variant: 'destructive',
       onConfirm: async () => {
         try {
@@ -252,7 +257,7 @@ export function PartRelationshipsPanel({
           })
           await invalidate('relationships')
         } catch (error) {
-          handleError(error, { title: 'Failed to remove relationship' })
+          handleError(error, { title: t('removeFailed') })
         }
       },
     })
@@ -293,20 +298,22 @@ export function PartRelationshipsPanel({
         {/* Header with count badges */}
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-4">
-            <h2 className="text-lg font-semibold text-fg">Relationships</h2>
+            <h2 className="text-lg font-semibold text-fg">
+              {tc('relationships')}
+            </h2>
             <Badge variant="outline">
-              {relationships.length} relationship
-              {relationships.length !== 1 ? 's' : ''}
+              {t('relationshipCount', { count: relationships.length })}
             </Badge>
             <Badge variant="outline">
-              {Object.keys(groupedRelationships).length} type
-              {Object.keys(groupedRelationships).length !== 1 ? 's' : ''}
+              {t('typeCount', {
+                count: Object.keys(groupedRelationships).length,
+              })}
             </Badge>
           </div>
           {!readOnly && (
             <Button variant="outline" size="sm" onClick={handleAddNewType}>
               <Plus className="h-4 w-4 mr-1" />
-              Add Relationship
+              {t('addRelationship')}
             </Button>
           )}
         </div>
@@ -318,19 +325,19 @@ export function PartRelationshipsPanel({
           <TabsList>
             <TabsTrigger value="bom" className="gap-2">
               <FolderTree className="h-4 w-4" />
-              BOM Structure
+              {t('bomStructure')}
             </TabsTrigger>
             <TabsTrigger value="graph" className="gap-2">
               <GitBranch className="h-4 w-4" />
-              Graph View
+              {t('graphView')}
             </TabsTrigger>
             <TabsTrigger value="table" className="gap-2">
               <TableIcon className="h-4 w-4" />
-              Table View
+              {t('tableView')}
             </TabsTrigger>
             <TabsTrigger value="where-used" className="gap-2">
               <ArrowUpFromLine className="h-4 w-4" />
-              Where Used
+              {t('whereUsed')}
             </TabsTrigger>
           </TabsList>
 

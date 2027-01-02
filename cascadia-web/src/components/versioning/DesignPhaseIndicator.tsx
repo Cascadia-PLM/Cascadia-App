@@ -3,6 +3,8 @@
 
 import { useQuery } from '@tanstack/react-query'
 import { Lock, Unlock } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { designPhaseIndicator_i18n_namespace } from './DesignPhaseIndicator.i18n'
 import type { DesignStatus } from '@/query/options/branches'
 import { Badge } from '@/components/ui'
 import { designStatusQuery } from '@/query/options/branches'
@@ -31,6 +33,7 @@ export function DesignPhaseIndicator({
   showDetails = false,
   status: initialStatus,
 }: DesignPhaseIndicatorProps) {
+  const { t } = useTranslation(designPhaseIndicator_i18n_namespace)
   // A caller that already holds the status passes it in rather than paying for
   // a second request.
   const { data: fetchedStatus, isLoading: loading } = useQuery(
@@ -54,11 +57,16 @@ export function DesignPhaseIndicator({
   const isPreRelease = phase === 'pre-release'
 
   // Build tooltip text
-  const tooltipText = isPreRelease
-    ? `Pre-Release Phase: Create and edit items directly on main branch. ${draftItemCount} draft item(s) ready for release.`
-    : branchProtectionScope === 'released-items'
-      ? `Change Control Active: Released items, and everything in the structure beneath them, change only through change-order branches. Other drafts stay editable on main. ${releasedItemCount} item(s) released.`
-      : `Change Control Active: Main branch is protected. Use change-order branches to make changes. ${releasedItemCount} item(s) released.`
+  let tooltipText: string = t('changeControlMainTooltip', {
+    count: releasedItemCount,
+  })
+  if (isPreRelease) {
+    tooltipText = t('preReleaseTooltip', { count: draftItemCount })
+  } else if (branchProtectionScope === 'released-items') {
+    tooltipText = t('changeControlReleasedTooltip', {
+      count: releasedItemCount,
+    })
+  }
 
   return (
     <div
@@ -72,18 +80,21 @@ export function DesignPhaseIndicator({
         {isPreRelease ? (
           <>
             <Unlock className="h-3 w-3" />
-            Pre-Release
+            {t('preRelease')}
           </>
         ) : (
           <>
             <Lock className="h-3 w-3" />
-            Change Control
+            {t('changeControl')}
           </>
         )}
       </Badge>
       {showDetails && (
         <span className="text-xs text-fg-muted">
-          {draftItemCount} draft, {releasedItemCount} released
+          {t('details', {
+            draft: draftItemCount,
+            released: releasedItemCount,
+          })}
         </span>
       )}
     </div>

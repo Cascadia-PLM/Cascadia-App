@@ -2,6 +2,8 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { getBezierPath } from '@xyflow/react'
+import { useTranslation } from 'react-i18next'
+import { changeOrderConnectorEdge_i18n_namespace } from './ChangeOrderConnectorEdge.i18n'
 import type { EdgeProps } from '@xyflow/react'
 
 interface ChangeOrderConnectorData {
@@ -29,6 +31,7 @@ export function ChangeOrderConnectorEdge({
   targetPosition,
   data,
 }: EdgeProps) {
+  const { t } = useTranslation(changeOrderConnectorEdge_i18n_namespace)
   // Cast data to our expected type
   const edgeData = data as ChangeOrderConnectorData | undefined
 
@@ -92,7 +95,7 @@ export function ChangeOrderConnectorEdge({
         className="text-xs font-medium fill-warning"
         style={{ pointerEvents: 'none' }}
       >
-        {edgeData?.ecoNumber || 'ECO'}
+        {edgeData?.ecoNumber || t('ecoFallback')}
       </text>
     </>
   )

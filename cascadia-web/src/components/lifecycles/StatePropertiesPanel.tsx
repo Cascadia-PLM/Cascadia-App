@@ -2,9 +2,12 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { X } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { StateApproversPanel } from './StateApproversPanel'
+import { statePropertiesPanel_i18n_namespace } from './StatePropertiesPanel.i18n'
 import type { LifecycleState } from '@cascadia/commons/lifecycles/types'
 import type { LifecyclePhaseConfig } from '@cascadia/commons/types/lifecycle'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   Button,
   Card,
@@ -31,14 +34,14 @@ interface StatePropertiesPanelProps {
 }
 
 const colorOptions = [
-  { value: 'gray', label: 'Gray', class: 'bg-surface-stronger' },
-  { value: 'blue', label: 'Blue', class: 'bg-accent-soft' },
-  { value: 'green', label: 'Green', class: 'bg-success-border' },
-  { value: 'yellow', label: 'Yellow', class: 'bg-warning-border' },
-  { value: 'orange', label: 'Orange', class: 'bg-warning-border' },
-  { value: 'red', label: 'Red', class: 'bg-danger-border' },
-  { value: 'purple', label: 'Purple', class: 'bg-purple-400' },
-  { value: 'cyan', label: 'Cyan', class: 'bg-accent-soft' },
+  { value: 'gray', class: 'bg-surface-stronger' },
+  { value: 'blue', class: 'bg-accent-soft' },
+  { value: 'green', class: 'bg-success-border' },
+  { value: 'yellow', class: 'bg-warning-border' },
+  { value: 'orange', class: 'bg-warning-border' },
+  { value: 'red', class: 'bg-danger-border' },
+  { value: 'purple', class: 'bg-purple-400' },
+  { value: 'cyan', class: 'bg-accent-soft' },
 ]
 
 export function StatePropertiesPanel({
@@ -48,6 +51,30 @@ export function StatePropertiesPanel({
   workflowDefinitionId,
   phases,
 }: StatePropertiesPanelProps) {
+  const { t } = useTranslation(statePropertiesPanel_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
+  const colorLabel = (value: string): string => {
+    switch (value) {
+      case 'blue':
+        return tc('blue')
+      case 'green':
+        return tc('green')
+      case 'yellow':
+        return tc('yellow')
+      case 'red':
+        return tc('red')
+      case 'purple':
+        return tc('purple')
+      case 'gray':
+        return tc('gray')
+      case 'orange':
+        return tc('orange')
+      case 'cyan':
+        return tc('cyan')
+      default:
+        return value
+    }
+  }
   // Helper to update state and immediately propagate changes
   const handleChange = (updates: Partial<LifecycleState>) => {
     onUpdate({ ...state, ...updates })
@@ -57,9 +84,9 @@ export function StatePropertiesPanel({
     <Card className="w-80 shadow-lg">
       <CardHeader className="pb-3">
         <div className="flex items-center justify-between">
-          <CardTitle className="text-base">State Properties</CardTitle>
+          <CardTitle className="text-base">{t('stateProperties')}</CardTitle>
           <Button
-            aria-label="Close"
+            aria-label={tc('close')}
             type="button"
             variant="ghost"
             size="icon"
@@ -74,7 +101,7 @@ export function StatePropertiesPanel({
         {/* State ID (readonly) */}
         <div className="space-y-1.5">
           <Label htmlFor="stateId" className="text-xs">
-            State ID
+            {t('stateId')}
           </Label>
           <Input
             id="stateId"
@@ -87,25 +114,25 @@ export function StatePropertiesPanel({
         {/* State Name */}
         <div className="space-y-1.5">
           <Label htmlFor="stateName" className="text-xs">
-            Name
+            {tc('name')}
           </Label>
           <Input
             id="stateName"
             value={state.name}
             onChange={(e) => handleChange({ name: e.target.value })}
             className="h-8 text-sm"
-            placeholder="e.g., Draft, Released"
+            placeholder={t('namePlaceholder')}
           />
         </div>
 
         {/* Color */}
         <div className="space-y-1.5">
-          <Label className="text-xs">Color</Label>
+          <Label className="text-xs">{tc('color')}</Label>
           <Select
             value={state.color || 'gray'}
             onValueChange={(value) => handleChange({ color: value })}
           >
-            <SelectTrigger aria-label="Color" className="h-8 text-sm">
+            <SelectTrigger aria-label={tc('color')} className="h-8 text-sm">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -113,7 +140,7 @@ export function StatePropertiesPanel({
                 <SelectItem key={color.value} value={color.value}>
                   <div className="flex items-center gap-2">
                     <div className={`w-3 h-3 rounded-full ${color.class}`} />
-                    {color.label}
+                    {colorLabel(color.value)}
                   </div>
                 </SelectItem>
               ))}
@@ -124,7 +151,7 @@ export function StatePropertiesPanel({
         {/* Phase */}
         {phases && phases.length > 0 && (
           <div className="space-y-1.5">
-            <Label className="text-xs">Phase</Label>
+            <Label className="text-xs">{tc('phase')}</Label>
             <Select
               value={state.phaseId || '__unassigned__'}
               onValueChange={(value) =>
@@ -133,11 +160,13 @@ export function StatePropertiesPanel({
                 })
               }
             >
-              <SelectTrigger aria-label="Phase" className="h-8 text-sm">
+              <SelectTrigger aria-label={tc('phase')} className="h-8 text-sm">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="__unassigned__">Unassigned</SelectItem>
+                <SelectItem value="__unassigned__">
+                  {t('unassigned')}
+                </SelectItem>
                 {phases.map((phase) => (
                   <SelectItem key={phase.id} value={phase.id}>
                     <div className="flex items-center gap-2">
@@ -156,20 +185,20 @@ export function StatePropertiesPanel({
         {/* Description */}
         <div className="space-y-1.5">
           <Label htmlFor="stateDescription" className="text-xs">
-            Description
+            {tc('description')}
           </Label>
           <textarea
             id="stateDescription"
             value={state.description || ''}
             onChange={(e) => handleChange({ description: e.target.value })}
             className="w-full h-20 px-3 py-2 text-sm rounded-md border border-border-strong bg-surface resize-none"
-            placeholder="What does this state represent?"
+            placeholder={t('descriptionPlaceholder')}
           />
         </div>
 
         {/* State Type Flags */}
         <div className="space-y-2">
-          <Label className="text-xs">State Type</Label>
+          <Label className="text-xs">{t('stateType')}</Label>
           <div className="flex flex-col gap-2">
             <label className="flex items-center gap-2">
               <input
@@ -184,9 +213,11 @@ export function StatePropertiesPanel({
                 }
                 className="rounded border-border-strong"
               />
-              <span className="text-sm text-fg-secondary">Initial State</span>
+              <span className="text-sm text-fg-secondary">
+                {t('initialState')}
+              </span>
               <span className="text-xs text-fg-muted">
-                (workflow starts here)
+                {t('initialStateHint')}
               </span>
             </label>
             <label className="flex items-center gap-2">
@@ -203,9 +234,11 @@ export function StatePropertiesPanel({
                 }
                 className="rounded border-border-strong"
               />
-              <span className="text-sm text-fg-secondary">Final State</span>
+              <span className="text-sm text-fg-secondary">
+                {t('finalState')}
+              </span>
               <span className="text-xs text-fg-muted">
-                (workflow ends here)
+                {t('finalStateHint')}
               </span>
             </label>
           </div>
@@ -215,7 +248,7 @@ export function StatePropertiesPanel({
             workflows fail closed without it — never inferred from the name. */}
         {state.isFinal && (
           <div className="space-y-1.5">
-            <Label className="text-xs">On Completion</Label>
+            <Label className="text-xs">{t('onCompletion')}</Label>
             <Select
               value={state.finalKind ?? ''}
               onValueChange={(value) =>
@@ -224,22 +257,20 @@ export function StatePropertiesPanel({
                 })
               }
             >
-              <SelectTrigger aria-label="On Completion" className="h-8 text-sm">
-                <SelectValue placeholder="Choose release or cancel…" />
+              <SelectTrigger
+                aria-label={t('onCompletion')}
+                className="h-8 text-sm"
+              >
+                <SelectValue placeholder={t('chooseCompletion')} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="release">
-                  Release — merge branches, assign revisions
-                </SelectItem>
-                <SelectItem value="cancel">
-                  Cancel — archive branches without merging
-                </SelectItem>
+                <SelectItem value="release">{t('releaseOption')}</SelectItem>
+                <SelectItem value="cancel">{t('cancelOption')}</SelectItem>
               </SelectContent>
             </Select>
             {!state.finalKind && (
               <p className="text-xs text-warning-fg">
-                Required for change-order workflows: choose what completing the
-                workflow here does.
+                {t('completionRequired')}
               </p>
             )}
           </div>

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
+import { useTranslation } from 'react-i18next'
 
 import { useState } from 'react'
 import { Link2 } from 'lucide-react'
@@ -7,7 +8,9 @@ import {
   catalogEntriesFrom,
   catalogEntry,
 } from '@cascadia/commons/items/relationships/catalog'
+import { newRelationshipTypeDialog_i18n_namespace } from './NewRelationshipTypeDialog.i18n'
 import type { TargetItem } from '@/components/items/bom-target-scope'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   Dialog,
   DialogContent,
@@ -39,7 +42,7 @@ import {
 import { useErrorHandler } from '@/hooks/useErrorHandler'
 import { apiFetch } from '@/api/client'
 import { useInvalidateResources } from '@/query'
-import { ITEM_TYPE_OPTIONS } from '@/items/item-type-ui'
+import { getItemTypeOptions } from '@/items/item-type-ui'
 import {
   useEnabledItemTypeOptions,
   useItemTypeEnabled,
@@ -85,6 +88,8 @@ export function NewRelationshipTypeDialog({
   branchId,
   onSuccess,
 }: NewRelationshipTypeDialogProps) {
+  const { t } = useTranslation(newRelationshipTypeDialog_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { handleError, showError } = useErrorHandler()
   const invalidate = useInvalidateResources()
   const [relationshipType, setRelationshipType] = useState('')
@@ -151,7 +156,7 @@ export function NewRelationshipTypeDialog({
 
   const isBom = finalType === BOM_RELATIONSHIP_TYPE
   const catalogedType = catalogEntry(finalType)
-  const itemTypeOptions = useEnabledItemTypeOptions(ITEM_TYPE_OPTIONS)
+  const itemTypeOptions = useEnabledItemTypeOptions(getItemTypeOptions())
   const targetTypeOptions = catalogedType
     ? itemTypeOptions.filter((option) =>
         catalogedType.targetTypes.includes(option.value),
@@ -165,7 +170,7 @@ export function NewRelationshipTypeDialog({
     if (!selectedItem || quantityInvalid) return
 
     if (!finalType) {
-      showError('Please specify a relationship type')
+      showError(t('specifyType'))
       return
     }
 
@@ -197,7 +202,7 @@ export function NewRelationshipTypeDialog({
       setReferenceDesignator('')
       setFindNumber('')
     } catch (error) {
-      handleError(error, { title: 'Failed to add relationship' })
+      handleError(error, { title: t('addFailed') })
     } finally {
       setLoading(false)
     }
@@ -207,22 +212,20 @@ export function NewRelationshipTypeDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto auto-hide-scroll">
         <DialogHeader>
-          <DialogTitle>Add New Relationship Type</DialogTitle>
-          <DialogDescription>
-            Create a new relationship type and add the first related item
-          </DialogDescription>
+          <DialogTitle>{t('title')}</DialogTitle>
+          <DialogDescription>{t('description')}</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
           {/* Relationship Type Selection */}
           <div>
-            <Label>Relationship Type</Label>
+            <Label>{t('relationshipType')}</Label>
             <Select
               value={relationshipType}
               onValueChange={(value) => applyType(value, customType)}
             >
-              <SelectTrigger aria-label="Relationship Type">
-                <SelectValue placeholder="Select or create a type..." />
+              <SelectTrigger aria-label={t('relationshipType')}>
+                <SelectValue placeholder={t('selectOrCreate')} />
               </SelectTrigger>
               <SelectContent>
                 {catalogSuggestions.map((entry) => (
@@ -236,7 +239,7 @@ export function NewRelationshipTypeDialog({
                     {type}
                   </SelectItem>
                 ))}
-                <SelectItem value="custom">Custom Type...</SelectItem>
+                <SelectItem value="custom">{t('customType')}</SelectItem>
               </SelectContent>
             </Select>
             {catalogedType && (
@@ -251,11 +254,11 @@ export function NewRelationshipTypeDialog({
           {/* Custom Type Input */}
           {relationshipType === 'custom' && (
             <div>
-              <Label htmlFor="customType">Custom Relationship Type</Label>
+              <Label htmlFor="customType">{t('customRelationshipType')}</Label>
               <Input
                 id="customType"
                 type="text"
-                placeholder="Enter custom type name..."
+                placeholder={t('customPlaceholder')}
                 value={customType}
                 onChange={(e) => applyType(relationshipType, e.target.value)}
               />
@@ -267,9 +270,9 @@ export function NewRelationshipTypeDialog({
             <BomScopeNotice scope={bomScope} />
           ) : (
             <div>
-              <Label>Target Item Type</Label>
+              <Label>{t('targetItemType')}</Label>
               <Select value={itemType} onValueChange={setItemType}>
-                <SelectTrigger aria-label="Target Item Type">
+                <SelectTrigger aria-label={t('targetItemType')}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -285,10 +288,10 @@ export function NewRelationshipTypeDialog({
 
           {/* Search Input */}
           <div>
-            <Label>Search Items</Label>
+            <Label>{t('searchItems')}</Label>
             <Input
               type="text"
-              placeholder="Search by item number or name..."
+              placeholder={t('searchPlaceholder')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
@@ -298,11 +301,11 @@ export function NewRelationshipTypeDialog({
           <div className="border border-border-strong rounded-lg max-h-60 overflow-y-auto auto-hide-scroll">
             {searching ? (
               <div className="p-4 text-center text-sm text-fg-muted">
-                Searching...
+                {tc('searching')}
               </div>
             ) : candidates.length === 0 ? (
               <div className="p-4 text-center text-sm text-fg-muted">
-                No items found
+                {t('noItems')}
               </div>
             ) : (
               <div className="divide-y divide-border">
@@ -354,14 +357,14 @@ export function NewRelationshipTypeDialog({
             <div className="space-y-3 p-4 bg-surface-muted rounded-lg">
               <h4 className="font-medium text-sm">
                 {isBom
-                  ? 'Relationship Details'
-                  : 'Relationship Details (Optional)'}
+                  ? t('relationshipDetails')
+                  : t('relationshipDetailsOptional')}
               </h4>
 
               <div className="grid grid-cols-3 gap-3">
                 <div>
                   <Label htmlFor="quantity">
-                    Quantity{isBom ? ' (required)' : ''}
+                    {isBom ? `${t('quantity')}${t('required')}` : t('quantity')}
                   </Label>
                   <Input
                     id="quantity"
@@ -377,15 +380,13 @@ export function NewRelationshipTypeDialog({
                   />
                   {quantityInvalid && (
                     <p className="mt-1 text-xs text-danger-fg">
-                      {isBom
-                        ? 'A BOM line needs a decimal quantity, e.g. 4 or 2.5'
-                        : 'Quantity must be a decimal, e.g. 4 or 2.5'}
+                      {isBom ? t('bomQuantityHelp') : t('quantityHelp')}
                     </p>
                   )}
                 </div>
 
                 <div>
-                  <Label htmlFor="refDes">Ref Designator</Label>
+                  <Label htmlFor="refDes">{t('refDesignator')}</Label>
                   <Input
                     id="refDes"
                     type="text"
@@ -396,7 +397,7 @@ export function NewRelationshipTypeDialog({
                 </div>
 
                 <div>
-                  <Label htmlFor="findNum">Find Number</Label>
+                  <Label htmlFor="findNum">{t('findNumber')}</Label>
                   <Input
                     id="findNum"
                     type="number"
@@ -416,7 +417,7 @@ export function NewRelationshipTypeDialog({
             variant="outline"
             onClick={() => onOpenChange(false)}
           >
-            Cancel
+            {tc('cancel')}
           </Button>
           <Button
             type="button"
@@ -429,7 +430,7 @@ export function NewRelationshipTypeDialog({
               loading
             }
           >
-            {loading ? 'Adding...' : 'Add Relationship'}
+            {loading ? tc('adding') : t('addRelationship')}
           </Button>
         </DialogFooter>
       </DialogContent>

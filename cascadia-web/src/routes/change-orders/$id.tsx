@@ -3,7 +3,9 @@
 
 import { createFileRoute, useNavigate, useRouter } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
+import { changeOrderDetailRoute_i18n_namespace } from './$id.i18n'
 import type { ChangeOrder } from '@cascadia/commons/items/types/change-order'
 import type { ChangeOrderDetailTab } from '@/components/change-orders/ChangeOrderDetail'
 import {
@@ -28,6 +30,7 @@ export const Route = createFileRoute('/change-orders/$id')({
 })
 
 function ChangeOrderDetailPage() {
+  const { t } = useTranslation(changeOrderDetailRoute_i18n_namespace)
   const router = useRouter()
   const navigate = useNavigate()
   const { showSuccess } = useErrorHandler()
@@ -52,8 +55,10 @@ function ChangeOrderDetailPage() {
     })
 
     showSuccess(
-      'Change order updated',
-      `${updatedChangeOrder.itemNumber} has been updated successfully`,
+      t('updatedTitle'),
+      t('updatedDescription', {
+        itemNumber: updatedChangeOrder.itemNumber,
+      }),
     )
     await invalidate('change-orders')
   }
@@ -66,8 +71,8 @@ function ChangeOrderDetailPage() {
     })
 
     showSuccess(
-      'Change order deleted',
-      `${changeOrder.itemNumber} has been deleted`,
+      t('deletedTitle'),
+      t('deletedDescription', { itemNumber: changeOrder.itemNumber }),
     )
     await invalidate('change-orders')
     navigate({ to: '/change-orders' })

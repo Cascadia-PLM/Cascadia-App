@@ -12,14 +12,17 @@ import {
   X,
 } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import { formatRevision } from '@cascadia/commons/types/lifecycle'
 import { ChangeOrderTreeTable } from './ChangeOrderTreeTable'
 import { AddPartFromDesignDialog } from './AddPartFromDesignDialog'
+import { changeOrderDesignStructureTree_i18n_namespace } from './ChangeOrderDesignStructureTree.i18n'
 import type { BOMTreeNode } from './ChangeOrderTreeTable'
 import type { OrphanItem } from '@cascadia/commons/types/bom'
 import { useTreeSelection } from '@/components/bom/useTreeSelection'
 import { RestrictedStructureNotice } from '@/components/bom/RestrictedStructureNotice'
 import { Badge, Button, Card, CardContent } from '@/components/ui'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   changeOrderDesignStructureQuery,
   useInvalidateResources,
@@ -104,6 +107,8 @@ export function ChangeOrderDesignStructureTree({
   onBatchAddToChangeOrder: onBatchAddToChangeOrder,
   onItemsAdded,
 }: ChangeOrderDesignStructureTreeProps) {
+  const { t } = useTranslation(changeOrderDesignStructureTree_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const invalidate = useInvalidateResources()
 
   const {
@@ -124,7 +129,7 @@ export function ChangeOrderDesignStructureTree({
     [orphans, designId],
   )
   const changeOrderBranch = structure?.ecoBranch ?? null
-  const error = structureError ? 'Failed to load design structure.' : null
+  const error = structureError ? t('loadFailed') : null
 
   const fetchStructure = () => invalidate('change-orders')
 
@@ -415,6 +420,13 @@ export function ChangeOrderDesignStructureTree({
   // Get state badge variant
   // Count active filters
   const activeFilterCount = Object.keys(columnFilters).length
+  const filtersLabel = t(activeFilterCount === 1 ? 'filterOne' : 'filterMany', {
+    count: activeFilterCount,
+  })
+  const resultsLabel = t(
+    filteredResultCount === 1 ? 'resultOne' : 'resultMany',
+    { count: filteredResultCount },
+  )
 
   return (
     <Card>
@@ -426,7 +438,7 @@ export function ChangeOrderDesignStructureTree({
         <button
           type="button"
           className="p-0.5"
-          aria-label={isCollapsed ? 'Expand' : 'Collapse'}
+          aria-label={isCollapsed ? tc('expand') : tc('collapse')}
           aria-expanded={!isCollapsed}
         >
           {isCollapsed ? (
@@ -437,7 +449,7 @@ export function ChangeOrderDesignStructureTree({
         </button>
         <div className="flex items-center gap-2">
           <h3 className="text-sm font-semibold text-fg">
-            {designName || designCode || 'Untitled Design'}
+            {designName || designCode || t('untitledDesign')}
           </h3>
           {designCode && designName && designCode !== designName && (
             <span className="font-mono text-xs text-fg-muted">
@@ -447,7 +459,9 @@ export function ChangeOrderDesignStructureTree({
         </div>
         {changeOrderBranch && (
           <span className="ml-auto text-xs text-fg-muted">
-            {changeOrderBranch.itemsAffected} affected
+            {t('affectedCount', {
+              count: changeOrderBranch.itemsAffected,
+            })}
           </span>
         )}
       </div>
@@ -476,11 +490,11 @@ export function ChangeOrderDesignStructureTree({
                   {showSelection && selection.selectedCount > 0 && (
                     <>
                       <Badge variant="default" className="text-xs">
-                        {selection.selectedCount} selected
+                        {t('selectedCount', { count: selection.selectedCount })}
                       </Badge>
                       <Button size="sm" onClick={handleBatchAdd}>
                         <Plus className="h-3.5 w-3.5 mr-1" />
-                        Add Selected to ECO
+                        {t('addSelectedToEco')}
                       </Button>
                       <Button
                         variant="ghost"
@@ -488,7 +502,7 @@ export function ChangeOrderDesignStructureTree({
                         onClick={selection.clearSelection}
                       >
                         <X className="h-3.5 w-3.5 mr-1" />
-                        Clear
+                        {tc('clear')}
                       </Button>
                     </>
                   )}
@@ -496,10 +510,10 @@ export function ChangeOrderDesignStructureTree({
                     <>
                       <Badge variant="outline" className="text-xs gap-1">
                         <Filter className="h-3 w-3" />
-                        {activeFilterCount}{' '}
-                        {activeFilterCount === 1 ? 'filter' : 'filters'} active
-                        ({filteredResultCount}{' '}
-                        {filteredResultCount === 1 ? 'result' : 'results'})
+                        {t('filtersBadge', {
+                          filters: filtersLabel,
+                          results: resultsLabel,
+                        })}
                       </Badge>
                       <Button
                         variant="ghost"
@@ -508,7 +522,7 @@ export function ChangeOrderDesignStructureTree({
                         className="text-fg-muted"
                       >
                         <X className="h-3 w-3 mr-1" />
-                        Clear Filters
+                        {t('clearFilters')}
                       </Button>
                     </>
                   )}
@@ -524,7 +538,7 @@ export function ChangeOrderDesignStructureTree({
                         onClick={() => setAddFromDesignOpen(true)}
                       >
                         <Plus className="h-3.5 w-3.5 mr-1" />
-                        Add Parts
+                        {t('addParts')}
                       </Button>
                     )}
                     <Button
@@ -533,13 +547,13 @@ export function ChangeOrderDesignStructureTree({
                       onClick={showAffectedItems}
                     >
                       <Eye className="h-3.5 w-3.5 mr-1" />
-                      Show Affected
+                      {t('showAffected')}
                     </Button>
                     <Button variant="outline" size="sm" onClick={expandAll}>
-                      Expand All
+                      {tc('expandAll')}
                     </Button>
                     <Button variant="outline" size="sm" onClick={collapseAll}>
-                      Collapse All
+                      {tc('collapseAll')}
                     </Button>
                   </div>
                 )}
@@ -574,20 +588,20 @@ export function ChangeOrderDesignStructureTree({
               ) : hasActiveFilters ? (
                 filteredOrphanNodes.length === 0 ? (
                   <div className="text-center py-6 text-sm text-fg-muted">
-                    <p className="mb-2">No items match the current filters.</p>
+                    <p className="mb-2">{t('noItemsMatchFilters')}</p>
                     <Button
                       variant="outline"
                       size="sm"
                       onClick={clearAllFilters}
                     >
                       <X className="h-3.5 w-3.5 mr-1" />
-                      Clear Filters
+                      {t('clearFilters')}
                     </Button>
                   </div>
                 ) : null
               ) : (
                 <div className="text-center py-6 text-sm text-fg-muted">
-                  No BOM structure found in this design.
+                  {t('noBomStructure')}
                 </div>
               )}
 
@@ -598,7 +612,7 @@ export function ChangeOrderDesignStructureTree({
               {filteredOrphanNodes.length > 0 && (
                 <div className="mt-4">
                   <h4 className="text-xs font-medium text-fg-secondary mb-1.5">
-                    Other Items (not in the BOM tree)
+                    {t('otherItems')}
                   </h4>
                   <ChangeOrderTreeTable
                     nodes={filteredOrphanNodes}
@@ -634,7 +648,7 @@ export function ChangeOrderDesignStructureTree({
         open={addFromDesignOpen}
         onOpenChange={setAddFromDesignOpen}
         designId={designId}
-        designName={designName || designCode || 'Untitled Design'}
+        designName={designName || designCode || t('untitledDesign')}
         changeOrderId={changeOrderId}
         designType={designType}
         branchId={branchId}

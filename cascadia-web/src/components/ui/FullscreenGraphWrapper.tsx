@@ -3,7 +3,9 @@
 
 import { useState } from 'react'
 import { Maximize2, Minimize2, X } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
+import { fullscreenGraphWrapper_i18n_namespace } from './FullscreenGraphWrapper.i18n'
 import { Button } from './Button'
 import type { ReactNode } from 'react'
 import { cn } from '@/utils'
@@ -34,7 +36,7 @@ interface FullscreenGraphWrapperProps {
  */
 export function FullscreenGraphWrapper({
   children,
-  title = 'Graph View',
+  title,
   subtitle,
   inlineHeight = '600px',
   headerControls,
@@ -42,7 +44,9 @@ export function FullscreenGraphWrapper({
   className,
   disabled = false,
 }: FullscreenGraphWrapperProps) {
+  const { t } = useTranslation(fullscreenGraphWrapper_i18n_namespace)
   const [isFullscreen, setIsFullscreen] = useState(false)
+  const resolvedTitle = title ?? t('graphView')
 
   return (
     <>
@@ -58,7 +62,7 @@ export function FullscreenGraphWrapper({
             className="absolute top-2 right-2 z-10 bg-surface/90 hover:bg-surface shadow-sm"
             onClick={() => setIsFullscreen(true)}
             disabled={disabled}
-            aria-label="Open fullscreen view"
+            aria-label={t('openFullscreen')}
           >
             <Maximize2 className="h-4 w-4" />
           </Button>
@@ -87,7 +91,7 @@ export function FullscreenGraphWrapper({
               <div className="flex items-center gap-4">
                 <div>
                   <DialogPrimitive.Title className="text-lg font-semibold text-fg">
-                    {title}
+                    {resolvedTitle}
                   </DialogPrimitive.Title>
                   {subtitle && (
                     <DialogPrimitive.Description className="text-sm text-fg-muted">
@@ -107,7 +111,7 @@ export function FullscreenGraphWrapper({
                   variant="outline"
                   size="icon"
                   onClick={() => setIsFullscreen(false)}
-                  aria-label="Exit fullscreen"
+                  aria-label={t('exitFullscreen')}
                 >
                   <Minimize2 className="h-4 w-4" />
                 </Button>
@@ -115,7 +119,7 @@ export function FullscreenGraphWrapper({
                   <Button
                     variant="ghost"
                     size="icon"
-                    aria-label="Close fullscreen view"
+                    aria-label={t('closeFullscreen')}
                   >
                     <X className="h-4 w-4" />
                   </Button>

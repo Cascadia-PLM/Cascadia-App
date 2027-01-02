@@ -3,6 +3,28 @@
 
 import type { LucideIcon } from 'lucide-react'
 import type { FeatureModuleId } from '@cascadia/commons/modules/feature-modules'
+import type {} from '@/i18n/bundle'
+
+type I18nNamespace = keyof I18nResources & string
+type I18nKey<TNamespace extends I18nNamespace> =
+  keyof I18nResources[TNamespace] & string
+
+/** A navigation label resolved from an i18next namespace at render time. */
+export type NavLabel = {
+  [TNamespace in I18nNamespace]: {
+    /** i18next namespace registered by a bundle. */
+    ns: TNamespace
+    key: I18nKey<TNamespace>
+  }
+}[I18nNamespace]
+
+/** Build a NavLabel; both namespace and key are checked against I18nResources. */
+export function navLabel<TNamespace extends I18nNamespace>(
+  ns: TNamespace,
+  key: I18nKey<TNamespace>,
+): NavLabel {
+  return { ns, key } as NavLabel
+}
 
 /**
  * The sidebar's item groups — PLM, and each module package's — as data.
@@ -20,7 +42,7 @@ import type { FeatureModuleId } from '@cascadia/commons/modules/feature-modules'
 export interface NavItemDef {
   /** Route path. A plain string: a module's routes are not in core's tree. */
   to: string
-  label: string
+  label: NavLabel
   icon: LucideIcon
   testId?: string
 }
@@ -28,7 +50,7 @@ export interface NavItemDef {
 export interface NavGroupDef {
   /** Stable id: the key collapse state is remembered under. */
   id: string
-  label: string
+  label: NavLabel
   /** Groups render in ascending order; ties keep registration order. */
   order: number
   /** The feature module this group belongs to, if it is not core's. */

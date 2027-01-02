@@ -4,7 +4,9 @@
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { LayoutGrid, List as ListIcon, Plus } from 'lucide-react'
+import { tasksIndex_i18n_namespace } from './index.i18n'
 import type { Task } from '@cascadia/commons/items/types/task'
 import type { ItemFilters } from '@/query'
 import type { ColumnFiltersState } from '@/components/ui'
@@ -16,6 +18,7 @@ import { useAlertDialog } from '@/hooks/useAlertDialog'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
 import { itemCollectionQuery, useInvalidateResources } from '@/query'
 import { apiFetch } from '@/api/client'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   LifecycleStateChips,
   selectedStateIds,
@@ -37,6 +40,8 @@ export const Route = createFileRoute('/tasks/')({
 })
 
 function TasksListPage() {
+  const { t } = useTranslation(tasksIndex_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const navigate = useNavigate()
   const { confirm } = useAlertDialog()
   const { handleError, showSuccess } = useErrorHandler()
@@ -50,10 +55,13 @@ function TasksListPage() {
   const { data: tasks = [] } = useQuery(
     itemCollectionQuery<Task>(TASK_FILTERS, TASK_LIMIT),
   )
-  const taskCountsByState = tasks.reduce<Record<string, number>>((acc, t) => {
-    if (t.state) acc[t.state] = (acc[t.state] ?? 0) + 1
-    return acc
-  }, {})
+  const taskCountsByState = tasks.reduce<Record<string, number>>(
+    (acc, task) => {
+      if (task.state) acc[task.state] = (acc[task.state] ?? 0) + 1
+      return acc
+    },
+    {},
+  )
 
   // Navigate to new task page
   const handleEditTask = (task: Task) => {
@@ -91,7 +99,7 @@ function TasksListPage() {
       })
     } catch (error) {
       queryClient.setQueryData(taskQuery.queryKey, previous)
-      handleError(error, { title: 'Failed to update task' })
+      handleError(error, { title: t('updateFailed') })
       return
     }
 
@@ -102,10 +110,10 @@ function TasksListPage() {
     if (!task.id) return
 
     confirm({
-      title: 'Delete Task',
-      description: `Are you sure you want to delete ${task.itemNumber}? This action cannot be undone.`,
-      actionLabel: 'Delete',
-      cancelLabel: 'Cancel',
+      title: t('deleteTitle'),
+      description: t('deleteDescription', { itemNumber: task.itemNumber }),
+      actionLabel: tc('delete'),
+      cancelLabel: tc('cancel'),
       variant: 'destructive',
       onConfirm: async () => {
         try {
@@ -113,10 +121,13 @@ function TasksListPage() {
             method: 'DELETE',
           })
 
-          showSuccess('Task deleted', `${task.itemNumber} has been deleted`)
+          showSuccess(
+            t('deletedTitle'),
+            t('deletedDescription', { itemNumber: task.itemNumber }),
+          )
           await invalidate('tasks')
         } catch (error) {
-          handleError(error, { title: 'Failed to delete task' })
+          handleError(error, { title: t('deleteFailed') })
         }
       },
     })
@@ -124,25 +135,25 @@ function TasksListPage() {
 
   return (
     <PageContainer>
-      <PageHeader title="Tasks">
+      <PageHeader title={t('title')}>
         <Button
           variant={viewMode === 'kanban' ? 'default' : 'outline'}
           onClick={() => setViewMode('kanban')}
         >
           <LayoutGrid className="h-4 w-4 mr-2" />
-          Kanban
+          {t('kanban')}
         </Button>
         <Button
           variant={viewMode === 'list' ? 'default' : 'outline'}
           onClick={() => setViewMode('list')}
         >
           <ListIcon className="h-4 w-4 mr-2" />
-          List
+          {t('list')}
         </Button>
         <Link to="/tasks/new">
           <Button>
             <Plus className="h-4 w-4 mr-2" />
-            Create Task
+            {t('createTask')}
           </Button>
         </Link>
       </PageHeader>

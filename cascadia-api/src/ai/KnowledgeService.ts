@@ -34,8 +34,6 @@ export interface FieldDefinition {
 // Item type description for AI context
 export interface ItemTypeDescription {
   name: string
-  label: string
-  pluralLabel: string
   icon: string
   fields: Array<FieldDefinition>
   relationships: Array<RelationshipConfig>
@@ -161,8 +159,6 @@ export class KnowledgeService {
 
         return {
           name: type.name,
-          label: type.label,
-          pluralLabel: type.pluralLabel,
           icon: type.icon,
           fields,
           relationships: type.relationships,
@@ -382,7 +378,7 @@ export class KnowledgeService {
 
         const stateList = type.states.map((s) => s.name).join(', ')
 
-        return `- **${type.label}** (${type.name}): ${fieldList}
+        return `- **${type.name}**: ${fieldList}
   States: ${stateList || 'Draft, In Review, Approved, Released, Obsolete'}`
       })
       .join('\n')
@@ -551,9 +547,7 @@ ${UNTRUSTED_CONTENT_DIRECTIVE}
   buildSearchPrompt(context: SystemPromptContext): string {
     const { schemaContext, user, programName, designName } = context
 
-    const typeNames = schemaContext.itemTypes
-      .map((t) => `${t.label} (${t.name})`)
-      .join(', ')
+    const typeNames = schemaContext.itemTypes.map((t) => t.name).join(', ')
 
     return `You are a fast search assistant for Cascadia PLM. Search immediately — never ask clarifying questions.
 
@@ -622,19 +616,6 @@ ${lines.join('\n')}
 - "This part", "this design", "here", "it" with nothing earlier in the conversation to refer to — these mean the page above. Pass its ids straight to your tools; do not search for something you were just handed.
 - When the user creates or searches without naming a design or program, default to this page's.
 - The page can change between messages. This block is the current one; an earlier turn may have been about a different page.`
-  }
-
-  /**
-   * Get a concise summary of available item types for quick reference
-   */
-  async getItemTypesSummary(): Promise<string> {
-    await ItemTypeRegistry.initialize()
-
-    const itemTypes = ItemTypeRegistry.getAllTypes()
-
-    return itemTypes
-      .map((type) => `${type.label} (${type.name}): ${type.pluralLabel}`)
-      .join('\n')
   }
 }
 

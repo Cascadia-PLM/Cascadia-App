@@ -2,11 +2,14 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { useForm } from '@tanstack/react-form'
+import { useTranslation } from 'react-i18next'
 import {
   userCreateSchema,
   userUpdateSchema,
 } from '@cascadia/commons/auth/types'
+import { userForm_i18n_namespace } from './UserForm.i18n'
 import { zodValidator } from '@/form-validation'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   Button,
   FormField,
@@ -39,6 +42,8 @@ export function UserForm({
   onCancel,
   isSubmitting,
 }: UserFormProps) {
+  const { t } = useTranslation(userForm_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const schema = mode === 'create' ? userCreateSchema : userUpdateSchema
 
   const form = useForm({
@@ -77,10 +82,10 @@ export function UserForm({
         <form.Field name="email">
           {(field) => (
             <FormField
-              label="Email"
+              label={tc('email')}
               required
               error={field.state.meta.errors[0]}
-              helpText="User's email address (used for login)"
+              helpText={t('emailHelp')}
             >
               <Input
                 name={field.name}
@@ -99,10 +104,10 @@ export function UserForm({
         <form.Field name="name">
           {(field) => (
             <FormField
-              label="Name"
+              label={tc('name')}
               required
               error={field.state.meta.errors[0]}
-              helpText="User's full name"
+              helpText={t('nameHelp')}
             >
               <Input
                 name={field.name}
@@ -121,10 +126,10 @@ export function UserForm({
           <form.Field name="password">
             {(field) => (
               <FormField
-                label="Password"
+                label={t('password')}
                 required
                 error={field.state.meta.errors[0]}
-                helpText="Minimum 8 characters"
+                helpText={t('passwordHelp')}
               >
                 <Input
                   name={field.name}
@@ -144,19 +149,19 @@ export function UserForm({
         <form.Field name="provider">
           {(field) => (
             <FormField
-              label="Provider"
+              label={tc('provider')}
               error={field.state.meta.errors[0]}
-              helpText="Authentication provider"
+              helpText={t('providerHelp')}
             >
               <Select
                 value={field.state.value}
                 onValueChange={(value) => field.handleChange(value)}
               >
                 <SelectTrigger error={field.state.meta.errors.length > 0}>
-                  <SelectValue placeholder="Select provider" />
+                  <SelectValue placeholder={t('selectProvider')} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="local">Local</SelectItem>
+                  <SelectItem value="local">{t('providerLocal')}</SelectItem>
                   <SelectItem value="azure">Azure AD</SelectItem>
                   <SelectItem value="google">Google</SelectItem>
                   <SelectItem value="github">GitHub</SelectItem>
@@ -174,16 +179,16 @@ export function UserForm({
                 <form.Field name="providerId">
                   {(field) => (
                     <FormField
-                      label="Provider ID"
+                      label={t('providerId')}
                       error={field.state.meta.errors[0]}
-                      helpText="External provider user ID"
+                      helpText={t('providerIdHelp')}
                     >
                       <Input
                         name={field.name}
                         value={field.state.value}
                         onChange={(e) => field.handleChange(e.target.value)}
                         onBlur={field.handleBlur}
-                        placeholder="External ID"
+                        placeholder={t('providerIdPlaceholder')}
                         error={!!field.state.meta.errors.length}
                       />
                     </FormField>
@@ -199,9 +204,9 @@ export function UserForm({
           <form.Field name="active">
             {(field) => (
               <FormField
-                label="Active Status"
+                label={t('activeStatus')}
                 error={field.state.meta.errors[0]}
-                helpText="Active users can log in"
+                helpText={t('activeStatusHelp')}
               >
                 <Select
                   value={field.state.value ? 'true' : 'false'}
@@ -210,11 +215,11 @@ export function UserForm({
                   }
                 >
                   <SelectTrigger error={field.state.meta.errors.length > 0}>
-                    <SelectValue placeholder="Select status" />
+                    <SelectValue placeholder={t('selectStatus')} />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="true">Active</SelectItem>
-                    <SelectItem value="false">Inactive</SelectItem>
+                    <SelectItem value="true">{tc('active')}</SelectItem>
+                    <SelectItem value="false">{tc('inactive')}</SelectItem>
                   </SelectContent>
                 </Select>
               </FormField>
@@ -227,15 +232,15 @@ export function UserForm({
       <div className="flex justify-end gap-4 pt-4 border-t">
         {onCancel && (
           <Button type="button" variant="outline" onClick={onCancel}>
-            Cancel
+            {tc('cancel')}
           </Button>
         )}
         <Button type="submit" disabled={isSubmitting}>
           {isSubmitting
-            ? 'Saving...'
+            ? tc('saving')
             : mode === 'create'
-              ? 'Create User'
-              : 'Update User'}
+              ? t('createUser')
+              : t('updateUser')}
         </Button>
       </div>
     </form>

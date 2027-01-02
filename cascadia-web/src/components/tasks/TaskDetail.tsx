@@ -4,7 +4,10 @@
 import { Link } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Edit, Save, Tag, Trash2, X } from 'lucide-react'
+import { assert } from '@cascadia/commons/types/assert'
+import { taskDetail_i18n_namespace } from './TaskDetail.i18n'
 import type { Task } from '@cascadia/commons/items/types/task'
 import { PageContainer } from '@/components/layout'
 import { ItemHistoryTab } from '@/components/items/ItemHistoryTab'
@@ -34,13 +37,28 @@ import { useAlertDialog } from '@/hooks/useAlertDialog'
 import { itemAtContextQuery } from '@/query/options/items'
 import { StateBadge } from '@/components/items/StateBadge'
 import { FreeTransitionControl } from '@/components/items/FreeTransitionControl'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
-const PRIORITY_OPTIONS = [
-  { value: 'Low', label: 'Low' },
-  { value: 'Medium', label: 'Medium' },
-  { value: 'High', label: 'High' },
-  { value: 'Critical', label: 'Critical' },
-]
+const PRIORITY_KEYS = {
+  Low: 'low',
+  Medium: 'medium',
+  High: 'high',
+  Critical: 'critical',
+} as const
+
+type PriorityValue = keyof typeof PRIORITY_KEYS
+
+const PRIORITY_VALUES = [
+  'Low',
+  'Medium',
+  'High',
+  'Critical',
+] as const satisfies ReadonlyArray<PriorityValue>
+
+const priorityKey = (priority: string) =>
+  priority in PRIORITY_KEYS
+    ? PRIORITY_KEYS[priority as PriorityValue]
+    : undefined
 
 const priorityVariant = (priority: string) => {
   const variants: Record<
@@ -108,7 +126,17 @@ export function TaskDetail({
   activeTab = 'details',
   onTabChange,
 }: TaskDetailProps) {
+  const { t } = useTranslation(taskDetail_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { confirm } = useAlertDialog()
+  const priorityOptions = PRIORITY_VALUES.map((value) => ({
+    value,
+    label: tc(PRIORITY_KEYS[value]),
+  }))
+  const priorityLabel = (priority: string) => {
+    const key = priorityKey(priority)
+    return key ? tc(key) : priority
+  }
 
   const isCreateMode = !initialTask?.id
 
@@ -164,11 +192,14 @@ export function TaskDetail({
 
   const handleDelete = () => {
     if (!onDelete || !currentTask.id) return
+    assert(currentTask.itemNumber !== undefined, 'Task has an item number')
     confirm({
-      title: 'Delete Task',
-      description: `Are you sure you want to delete ${currentTask.itemNumber}? This action cannot be undone.`,
-      actionLabel: 'Delete',
-      cancelLabel: 'Cancel',
+      title: t('deleteTask'),
+      description: t('deleteDescription', {
+        itemNumber: currentTask.itemNumber,
+      }),
+      actionLabel: tc('delete'),
+      cancelLabel: tc('cancel'),
       variant: 'destructive',
       onConfirm: onDelete,
     })
@@ -188,18 +219,18 @@ export function TaskDetail({
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex items-center gap-4">
           <Link to="/tasks">
-            <Button aria-label="Back" variant="outline" size="icon">
+            <Button aria-label={tc('back')} variant="outline" size="icon">
               <ArrowLeft className="h-4 w-4" />
             </Button>
           </Link>
           <div>
             <h1 className="text-xl font-semibold text-fg">
-              {isCreateMode ? 'Create New Task' : currentTask.itemNumber}
+              {isCreateMode ? t('createNewTask') : currentTask.itemNumber}
             </h1>
             <p className="text-sm text-fg-muted mt-0.5">
               {isCreateMode
-                ? 'Enter the details for the new task'
-                : currentTask.name || 'Unnamed'}
+                ? t('createSubtitle')
+                : currentTask.name || tc('unnamed')}
             </p>
           </div>
         </div>
@@ -213,27 +244,27 @@ export function TaskDetail({
                 disabled={isSubmitting}
               >
                 <X className="h-4 w-4 mr-2" />
-                Cancel
+                {tc('cancel')}
               </Button>
               <Button onClick={handleSave} disabled={isSubmitting}>
                 <Save className="h-4 w-4 mr-2" />
                 {isSubmitting
-                  ? 'Saving...'
+                  ? tc('saving')
                   : isCreateMode
-                    ? 'Create Task'
-                    : 'Save Changes'}
+                    ? t('createTask')
+                    : tc('saveChanges')}
               </Button>
             </>
           ) : (
             <>
               <Button variant="outline" onClick={handleEdit}>
                 <Edit className="h-4 w-4 mr-2" />
-                Edit
+                {tc('edit')}
               </Button>
               {onDelete && (
                 <Button variant="destructive" onClick={handleDelete}>
                   <Trash2 className="h-4 w-4 mr-2" />
-                  Delete
+                  {tc('delete')}
                 </Button>
               )}
             </>
@@ -260,7 +291,9 @@ export function TaskDetail({
               variant={priorityVariant(currentTask.priority)}
               className="text-sm"
             >
-              {currentTask.priority} Priority
+              {t('priorityBadge', {
+                priority: priorityLabel(currentTask.priority),
+              })}
             </Badge>
           )}
         </div>
@@ -272,8 +305,8 @@ export function TaskDetail({
         className="w-full"
       >
         <TabsList className="grid w-full grid-cols-2">
-          <TabsTrigger value="details">Details</TabsTrigger>
-          <TabsTrigger value="history">History</TabsTrigger>
+          <TabsTrigger value="details">{tc('details')}</TabsTrigger>
+          <TabsTrigger value="history">{tc('history')}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="details" className="mt-6">
@@ -281,12 +314,12 @@ export function TaskDetail({
             <div className="lg:col-span-2 space-y-6">
               <Card>
                 <CardHeader>
-                  <CardTitle>Overview</CardTitle>
+                  <CardTitle>{tc('overview')}</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <FieldList className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <ViewEditText
-                      label="Item Number"
+                      label={tc('itemNumber')}
                       value={
                         isEditing ? task.itemNumber : currentTask.itemNumber
                       }
@@ -296,29 +329,29 @@ export function TaskDetail({
                       required
                     />
                     <ViewEditText
-                      label="Name"
+                      label={tc('name')}
                       value={isEditing ? task.name : currentTask.name}
                       onChange={(v) => updateField('name', v)}
                       isEditing={isEditing}
-                      placeholder="Task name"
+                      placeholder={t('namePlaceholder')}
                       required
                     />
                     <ViewEditBadge
-                      label="Priority"
+                      label={tc('priority')}
                       value={isEditing ? task.priority : currentTask.priority}
                       onChange={(v) => updateField('priority', v)}
                       isEditing={isEditing}
-                      options={PRIORITY_OPTIONS}
+                      options={priorityOptions}
                       variant={priorityVariant}
                     />
                     <ViewEditTextarea
-                      label="Description"
+                      label={tc('description')}
                       value={
                         isEditing ? task.description : currentTask.description
                       }
                       onChange={(v) => updateField('description', v)}
                       isEditing={isEditing}
-                      placeholder="Task description"
+                      placeholder={t('descriptionPlaceholder')}
                       className="md:col-span-2"
                     />
                   </FieldList>
@@ -329,19 +362,19 @@ export function TaskDetail({
               isEditing ? (
                 <Card>
                   <CardHeader>
-                    <CardTitle>Tags</CardTitle>
+                    <CardTitle>{tc('tags')}</CardTitle>
                   </CardHeader>
                   <CardContent>
                     {isEditing ? (
                       <ViewEditText
-                        label="Tags (comma-separated)"
+                        label={tc('tagsCommaSeparated')}
                         value={task.tags?.join(', ') ?? ''}
                         onChange={(v) =>
                           updateField(
                             'tags',
                             v
                               .split(',')
-                              .map((t) => t.trim())
+                              .map((tag) => tag.trim())
                               .filter(Boolean),
                           )
                         }
@@ -366,19 +399,19 @@ export function TaskDetail({
             <div className="space-y-6">
               <Card>
                 <CardHeader>
-                  <CardTitle>Assignment</CardTitle>
+                  <CardTitle>{tc('assignment')}</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <FieldList className="space-y-4">
                     <ViewEditText
-                      label="Assignee"
+                      label={tc('assignee')}
                       value={isEditing ? task.assignee : currentTask.assignee}
                       onChange={(v) => updateField('assignee', v)}
                       isEditing={isEditing}
                       placeholder="user@example.com"
                     />
                     <ViewEditText
-                      label="Due Date"
+                      label={tc('dueDate')}
                       value={
                         isEditing
                           ? task.dueDate
@@ -391,7 +424,7 @@ export function TaskDetail({
                       placeholder="YYYY-MM-DD"
                     />
                     <ViewEditNumber
-                      label="Estimated Hours"
+                      label={tc('estimatedHours')}
                       value={
                         isEditing
                           ? task.estimatedHours
@@ -404,11 +437,11 @@ export function TaskDetail({
                         )
                       }
                       isEditing={isEditing}
-                      unit="hours"
+                      unit={t('hours')}
                       step="0.5"
                     />
                     <ViewEditNumber
-                      label="Actual Hours"
+                      label={tc('actualHours')}
                       value={
                         isEditing ? task.actualHours : currentTask.actualHours
                       }
@@ -419,7 +452,7 @@ export function TaskDetail({
                         )
                       }
                       isEditing={isEditing}
-                      unit="hours"
+                      unit={t('hours')}
                       step="0.5"
                     />
                   </FieldList>
@@ -430,27 +463,27 @@ export function TaskDetail({
                 <Card>
                   <CardHeader>
                     <CollapsibleTrigger className="hover:opacity-70">
-                      <CardTitle>Metadata</CardTitle>
+                      <CardTitle>{tc('metadata')}</CardTitle>
                     </CollapsibleTrigger>
                   </CardHeader>
                   <CollapsibleContent>
                     <CardContent>
                       <FieldList className="space-y-3">
                         <ViewEditStatic
-                          label="Revision"
+                          label={tc('revision')}
                           value={currentTask.revision}
                         />
                         <ViewEditStatic
-                          label="Created"
+                          label={tc('created')}
                           value={formatDate(currentTask.createdAt)}
                         />
                         <ViewEditStatic
-                          label="Last Modified"
+                          label={tc('lastModified')}
                           value={formatDate(currentTask.modifiedAt)}
                         />
                         {!isCreateMode && (
                           <ViewEditStatic
-                            label="Task ID"
+                            label={t('taskId')}
                             value={currentTask.id}
                             mono
                           />
@@ -475,9 +508,7 @@ export function TaskDetail({
           ) : (
             <Card>
               <CardContent className="py-12 text-center">
-                <p className="text-fg-muted">
-                  Save the task first to view history
-                </p>
+                <p className="text-fg-muted">{t('saveFirstForHistory')}</p>
               </CardContent>
             </Card>
           )}

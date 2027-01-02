@@ -4,6 +4,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { useCallback, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   Activity,
   Eye,
@@ -12,6 +13,7 @@ import {
   RotateCcw,
   XCircle,
 } from 'lucide-react'
+import { adminJobs_i18n_namespace } from './jobs.i18n'
 import type { DataGridColumn, Row } from '@/components/ui'
 import type { JobSummary } from '@/query'
 import type { JobPriority, JobStatus } from '@cascadia/commons/jobs/types-wire'
@@ -31,6 +33,8 @@ import {
 } from '@/components/ui/DropdownMenu'
 import { jobDetailQuery, jobListQuery, useInvalidateResources } from '@/query'
 import { apiFetch } from '@/api/client'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
+import i18n from '@/i18n/i18n'
 
 const JOB_LIST_LIMIT = 500
 const AUTO_REFRESH_MS = 5000
@@ -43,9 +47,12 @@ const AUTO_REFRESH_MS = 5000
 const JSON_PREVIEW_CHARS = 20_000
 
 function jsonPreview(value: unknown): string {
+  const t = i18n.getFixedT(null, adminJobs_i18n_namespace)
   const text = JSON.stringify(value, null, 2)
   return text.length > JSON_PREVIEW_CHARS
-    ? `${text.slice(0, JSON_PREVIEW_CHARS)}\n… ${(text.length - JSON_PREVIEW_CHARS).toLocaleString()} more characters`
+    ? `${text.slice(0, JSON_PREVIEW_CHARS)}\n${t('moreCharacters', {
+        count: (text.length - JSON_PREVIEW_CHARS).toLocaleString(),
+      })}`
     : text
 }
 
@@ -85,7 +92,39 @@ const logLevelColors: Record<string, string> = {
 }
 
 function JobsPage() {
+  const { t } = useTranslation(adminJobs_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const invalidate = useInvalidateResources()
+
+  const statusLabel = (status: JobStatus): string => {
+    switch (status) {
+      case 'pending':
+        return tc('pending')
+      case 'queued':
+        return t('statusQueued')
+      case 'running':
+        return t('statusRunning')
+      case 'completed':
+        return t('statusCompleted')
+      case 'failed':
+        return tc('failed')
+      case 'cancelled':
+        return tc('cancelled')
+    }
+  }
+
+  const priorityLabel = (priority: JobPriority): string => {
+    switch (priority) {
+      case 'low':
+        return tc('low')
+      case 'normal':
+        return t('priorityNormal')
+      case 'high':
+        return tc('high')
+      case 'critical':
+        return tc('critical')
+    }
+  }
   const [autoRefresh, setAutoRefresh] = useState(false)
   const [selectedJob, setSelectedJob] = useState<JobSummary | null>(null)
   const [actionLoading, setActionLoading] = useState<string | null>(null)
@@ -111,21 +150,21 @@ function JobsPage() {
       await apiFetch(`/api/v1/admin/jobs/${job.id}/retry`, { method: 'POST' })
       await invalidate('jobs')
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to retry job')
+      alert(err instanceof Error ? err.message : t('failedToRetry'))
     } finally {
       setActionLoading(null)
     }
   }
 
   const handleCancel = async (job: JobSummary) => {
-    if (!confirm('Are you sure you want to cancel this job?')) return
+    if (!confirm(t('cancelConfirm'))) return
 
     setActionLoading(job.id)
     try {
       await apiFetch(`/api/v1/admin/jobs/${job.id}/cancel`, { method: 'POST' })
       await invalidate('jobs')
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to cancel job')
+      alert(err instanceof Error ? err.message : t('failedToCancel'))
     } finally {
       setActionLoading(null)
     }
@@ -134,11 +173,11 @@ function JobsPage() {
   const columns: Array<DataGridColumn<JobSummary>> = [
     {
       id: 'type',
-      header: 'Type',
+      header: tc('type'),
       accessorKey: 'type',
       enableFiltering: true,
       filterType: 'text',
-      filterPlaceholder: 'Filter by type...',
+      filterPlaceholder: t('filterByType'),
       cell: ({ getValue }) => (
         <span className="font-mono text-sm text-fg-secondary">
           {getValue() as string}
@@ -147,43 +186,49 @@ function JobsPage() {
     },
     {
       id: 'status',
-      header: 'Status',
+      header: tc('status'),
       accessorKey: 'status',
       enableFiltering: true,
       filterType: 'multiSelect',
       filterOptions: [
-        { label: 'Pending', value: 'pending' },
-        { label: 'Queued', value: 'queued' },
-        { label: 'Running', value: 'running' },
-        { label: 'Completed', value: 'completed' },
-        { label: 'Failed', value: 'failed' },
-        { label: 'Cancelled', value: 'cancelled' },
+        { label: tc('pending'), value: 'pending' },
+        { label: t('statusQueued'), value: 'queued' },
+        { label: t('statusRunning'), value: 'running' },
+        { label: t('statusCompleted'), value: 'completed' },
+        { label: tc('failed'), value: 'failed' },
+        { label: tc('cancelled'), value: 'cancelled' },
       ],
       cell: ({ getValue }) => {
         const status = getValue() as JobStatus
-        return <Badge variant={statusVariants[status]}>{status}</Badge>
+        return (
+          <Badge variant={statusVariants[status]}>{statusLabel(status)}</Badge>
+        )
       },
     },
     {
       id: 'priority',
-      header: 'Priority',
+      header: tc('priority'),
       accessorKey: 'priority',
       enableFiltering: true,
       filterType: 'multiSelect',
       filterOptions: [
-        { label: 'Low', value: 'low' },
-        { label: 'Normal', value: 'normal' },
-        { label: 'High', value: 'high' },
-        { label: 'Critical', value: 'critical' },
+        { label: tc('low'), value: 'low' },
+        { label: t('priorityNormal'), value: 'normal' },
+        { label: tc('high'), value: 'high' },
+        { label: tc('critical'), value: 'critical' },
       ],
       cell: ({ getValue }) => {
         const priority = getValue() as JobPriority
-        return <Badge variant={priorityVariants[priority]}>{priority}</Badge>
+        return (
+          <Badge variant={priorityVariants[priority]}>
+            {priorityLabel(priority)}
+          </Badge>
+        )
       },
     },
     {
       id: 'progress',
-      header: 'Progress',
+      header: t('progress'),
       accessorKey: 'progress',
       cell: ({ row }) => {
         const progress = row.original.progress
@@ -220,7 +265,7 @@ function JobsPage() {
     },
     {
       id: 'attempts',
-      header: 'Attempts',
+      header: tc('attempts'),
       accessorFn: (row) => `${row.attempts}/${row.maxAttempts}`,
       cell: ({ row }) => (
         <span className="text-sm text-fg-secondary">
@@ -230,7 +275,7 @@ function JobsPage() {
     },
     {
       id: 'createdAt',
-      header: 'Created',
+      header: tc('created'),
       accessorKey: 'createdAt',
       enableSorting: true,
       cell: ({ getValue }) => {
@@ -244,7 +289,7 @@ function JobsPage() {
     },
     {
       id: 'error',
-      header: 'Error',
+      header: tc('error'),
       accessorKey: 'error',
       cell: ({ getValue }) => {
         const errorValue = getValue() as string | null
@@ -282,20 +327,20 @@ function JobsPage() {
               ) : (
                 <MoreVertical className="h-4 w-4" />
               )}
-              <span className="sr-only">Open menu</span>
+              <span className="sr-only">{tc('openMenu')}</span>
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem onClick={() => setSelectedJob(job)}>
               <Eye className="mr-2 h-4 w-4" />
-              View Details
+              {tc('viewDetails')}
             </DropdownMenuItem>
             {canRetry && (
               <>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={() => handleRetry(job)}>
                   <RotateCcw className="mr-2 h-4 w-4" />
-                  Retry Job
+                  {t('retryJob')}
                 </DropdownMenuItem>
               </>
             )}
@@ -307,7 +352,7 @@ function JobsPage() {
                   className="text-danger-fg focus:text-danger-fg"
                 >
                   <XCircle className="mr-2 h-4 w-4" />
-                  Cancel Job
+                  {t('cancelJob')}
                 </DropdownMenuItem>
               </>
             )}
@@ -333,7 +378,9 @@ function JobsPage() {
       <div className="min-h-screen bg-canvas p-6">
         <div className="flex items-center gap-2 mb-6">
           <Activity size={32} className="text-accent-fg" />
-          <h1 className="text-xl font-semibold text-fg">Background Jobs</h1>
+          <h1 className="text-xl font-semibold text-fg">
+            {t('backgroundJobs')}
+          </h1>
         </div>
         <div className="bg-danger-soft border border-danger-border text-danger-fg px-4 py-3 rounded">
           {error.message}
@@ -347,7 +394,9 @@ function JobsPage() {
       <div className="flex items-center justify-between mb-6">
         <div className="flex items-center gap-2">
           <Activity size={32} className="text-accent-fg" />
-          <h1 className="text-xl font-semibold text-fg">Background Jobs</h1>
+          <h1 className="text-xl font-semibold text-fg">
+            {t('backgroundJobs')}
+          </h1>
         </div>
         <div className="flex items-center gap-2">
           <Button
@@ -358,7 +407,7 @@ function JobsPage() {
             <RefreshCw
               className={`h-4 w-4 mr-2 ${autoRefresh ? 'animate-spin' : ''}`}
             />
-            {autoRefresh ? 'Auto-refresh On' : 'Auto-refresh Off'}
+            {autoRefresh ? t('autoRefreshOn') : t('autoRefreshOff')}
           </Button>
           <Button
             onClick={() => void refetch()}
@@ -369,7 +418,7 @@ function JobsPage() {
             <RefreshCw
               className={`h-4 w-4 mr-2 ${isFetching ? 'animate-spin' : ''}`}
             />
-            Refresh
+            {tc('refresh')}
           </Button>
         </div>
       </div>
@@ -380,37 +429,37 @@ function JobsPage() {
           <div className="text-2xl font-bold text-fg-secondary">
             {stats.total}
           </div>
-          <div className="text-sm text-fg-muted">Total Jobs</div>
+          <div className="text-sm text-fg-muted">{t('totalJobs')}</div>
         </div>
         <div className="bg-surface rounded-lg p-4 border border-border-strong">
           <div className="text-2xl font-bold text-fg-muted">
             {stats.pending}
           </div>
-          <div className="text-sm text-fg-muted">Pending</div>
+          <div className="text-sm text-fg-muted">{tc('pending')}</div>
         </div>
         <div className="bg-surface rounded-lg p-4 border border-border-strong">
           <div className="text-2xl font-bold text-accent-fg">
             {stats.queued}
           </div>
-          <div className="text-sm text-fg-muted">Queued</div>
+          <div className="text-sm text-fg-muted">{t('statusQueued')}</div>
         </div>
         <div className="bg-surface rounded-lg p-4 border border-border-strong">
           <div className="text-2xl font-bold text-warning-fg">
             {stats.running}
           </div>
-          <div className="text-sm text-fg-muted">Running</div>
+          <div className="text-sm text-fg-muted">{t('statusRunning')}</div>
         </div>
         <div className="bg-surface rounded-lg p-4 border border-border-strong">
           <div className="text-2xl font-bold text-success-fg">
             {stats.completed}
           </div>
-          <div className="text-sm text-fg-muted">Completed</div>
+          <div className="text-sm text-fg-muted">{t('statusCompleted')}</div>
         </div>
         <div className="bg-surface rounded-lg p-4 border border-border-strong">
           <div className="text-2xl font-bold text-danger-fg">
             {stats.failed}
           </div>
-          <div className="text-sm text-fg-muted">Failed</div>
+          <div className="text-sm text-fg-muted">{tc('failed')}</div>
         </div>
       </div>
 
@@ -422,10 +471,8 @@ function JobsPage() {
           getRowId={(row) => row.id}
           enableRowActions
           renderRowActions={renderRowActions}
-          emptyMessage={isFetching ? 'Loading jobs...' : 'No jobs found'}
-          emptyDescription={
-            isFetching ? '' : 'Background jobs will appear here when submitted'
-          }
+          emptyMessage={isFetching ? t('loadingJobs') : t('noJobsFound')}
+          emptyDescription={isFetching ? '' : t('noJobsDescription')}
           exportFilename="jobs"
         />
       </div>
@@ -436,7 +483,7 @@ function JobsPage() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Activity className="h-5 w-5" />
-              Job Details
+              {t('jobDetails')}
             </DialogTitle>
           </DialogHeader>
 
@@ -445,38 +492,40 @@ function JobsPage() {
               {/* Job Info */}
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <div className="text-sm text-fg-muted">Type</div>
+                  <div className="text-sm text-fg-muted">{tc('type')}</div>
                   <div className="font-mono text-sm text-fg">
                     {selectedJob.type}
                   </div>
                 </div>
                 <div>
-                  <div className="text-sm text-fg-muted">Status</div>
+                  <div className="text-sm text-fg-muted">{tc('status')}</div>
                   <Badge variant={statusVariants[selectedJob.status]}>
-                    {selectedJob.status}
+                    {statusLabel(selectedJob.status)}
                   </Badge>
                 </div>
                 <div>
-                  <div className="text-sm text-fg-muted">Priority</div>
+                  <div className="text-sm text-fg-muted">{tc('priority')}</div>
                   <Badge variant={priorityVariants[selectedJob.priority]}>
-                    {selectedJob.priority}
+                    {priorityLabel(selectedJob.priority)}
                   </Badge>
                 </div>
                 <div>
-                  <div className="text-sm text-fg-muted">Attempts</div>
+                  <div className="text-sm text-fg-muted">{tc('attempts')}</div>
                   <div className="text-fg">
                     {selectedJob.attempts} / {selectedJob.maxAttempts}
                   </div>
                 </div>
                 <div>
-                  <div className="text-sm text-fg-muted">Created</div>
+                  <div className="text-sm text-fg-muted">{tc('created')}</div>
                   <div className="text-fg">
                     {new Date(selectedJob.createdAt).toLocaleString()}
                   </div>
                 </div>
                 {selectedJob.completedAt && (
                   <div>
-                    <div className="text-sm text-fg-muted">Completed</div>
+                    <div className="text-sm text-fg-muted">
+                      {t('completed')}
+                    </div>
                     <div className="text-fg">
                       {new Date(selectedJob.completedAt).toLocaleString()}
                     </div>
@@ -488,7 +537,7 @@ function JobsPage() {
               {selectedJob.error && (
                 <div>
                   <div className="text-sm font-medium text-danger-fg mb-1">
-                    Error
+                    {tc('error')}
                   </div>
                   <div className="bg-danger-soft border border-danger-border rounded p-3 text-sm text-danger-fg font-mono whitespace-pre-wrap">
                     {selectedJob.error}
@@ -500,7 +549,7 @@ function JobsPage() {
               {detail && (
                 <div>
                   <div className="text-sm font-medium text-fg-secondary mb-1">
-                    Payload
+                    {t('payload')}
                   </div>
                   <pre className="bg-surface-muted border border-border-strong rounded p-3 text-xs text-fg-secondary overflow-x-auto max-h-48">
                     {jsonPreview(detail.job.payload)}
@@ -512,7 +561,7 @@ function JobsPage() {
               {detail?.job.result && (
                 <div>
                   <div className="text-sm font-medium text-fg-secondary mb-1">
-                    Result
+                    {t('result')}
                   </div>
                   <pre className="bg-surface-muted border border-border-strong rounded p-3 text-xs text-fg-secondary overflow-x-auto max-h-48">
                     {jsonPreview(detail.job.result)}
@@ -523,12 +572,16 @@ function JobsPage() {
               {/* Logs */}
               <div>
                 <div className="text-sm font-medium text-fg-secondary mb-1">
-                  Logs
+                  {t('logs')}
                 </div>
                 {loadingLogs ? (
-                  <div className="text-sm text-fg-muted">Loading logs...</div>
+                  <div className="text-sm text-fg-muted">
+                    {t('loadingLogs')}
+                  </div>
                 ) : jobLogs.length === 0 ? (
-                  <div className="text-sm text-fg-muted">No logs recorded</div>
+                  <div className="text-sm text-fg-muted">
+                    {t('noLogsRecorded')}
+                  </div>
                 ) : (
                   <div className="bg-surface-muted rounded p-3 text-xs font-mono max-h-48 overflow-y-auto space-y-1">
                     {jobLogs.map((log) => (

@@ -4,6 +4,7 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   AlertCircle,
   CheckCircle,
@@ -13,6 +14,8 @@ import {
   RefreshCw,
   Settings,
 } from 'lucide-react'
+import { adminItemTypes_i18n_namespace } from './index.i18n'
+import { getItemTypeDescription, getItemTypeLabel } from '@/items/item-type-ui'
 import { PageContainer } from '@/components/layout'
 import {
   Badge,
@@ -25,6 +28,7 @@ import {
 } from '@/components/ui'
 import { itemTypeConfigListQuery, useInvalidateResources } from '@/query'
 import { apiFetch } from '@/api/client'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 export const Route = createFileRoute('/admin/item-types/')({
   component: ItemTypesConfigPage,
@@ -33,6 +37,8 @@ export const Route = createFileRoute('/admin/item-types/')({
 })
 
 function ItemTypesConfigPage() {
+  const { t } = useTranslation(adminItemTypes_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const invalidate = useInvalidateResources()
   const {
     data: configs = [],
@@ -52,10 +58,10 @@ function ItemTypesConfigPage() {
       await apiFetch('/api/v1/admin/reload-config', { method: 'POST' })
 
       await invalidate('admin')
-      setSuccessMessage('Configurations reloaded successfully')
+      setSuccessMessage(t('reloadedSuccessfully'))
       setTimeout(() => setSuccessMessage(null), 5000)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'An error occurred')
+      setError(err instanceof Error ? err.message : tc('errorOccurred'))
     } finally {
       setReloading(false)
     }
@@ -64,7 +70,7 @@ function ItemTypesConfigPage() {
   if (isPending) {
     return (
       <PageContainer>
-        <p className="text-fg-secondary">Loading configurations...</p>
+        <p className="text-fg-secondary">{t('loadingConfigurations')}</p>
       </PageContainer>
     )
   }
@@ -78,17 +84,13 @@ function ItemTypesConfigPage() {
         <div className="flex items-center gap-3">
           <Settings className="w-5 h-5 text-fg-secondary" />
           <div>
-            <h1 className="text-xl font-semibold text-fg">
-              Item Type Configuration
-            </h1>
-            <p className="text-sm text-fg-muted mt-0.5">
-              Assign the lifecycle that governs each item type
-            </p>
+            <h1 className="text-xl font-semibold text-fg">{t('title')}</h1>
+            <p className="text-sm text-fg-muted mt-0.5">{t('subtitle')}</p>
           </div>
         </div>
         <div className="flex items-center gap-3">
           <Badge variant="secondary">
-            {configs.length} {configs.length === 1 ? 'Type' : 'Types'}
+            {t('typeCount', { count: configs.length })}
           </Badge>
           <Button
             variant="outline"
@@ -98,7 +100,7 @@ function ItemTypesConfigPage() {
             <RefreshCw
               className={`w-4 h-4 mr-2 ${reloading ? 'animate-spin' : ''}`}
             />
-            {reloading ? 'Reloading...' : 'Reload All'}
+            {reloading ? t('reloading') : t('reloadAll')}
           </Button>
         </div>
       </div>
@@ -130,16 +132,13 @@ function ItemTypesConfigPage() {
             <Cog className="w-5 h-5 text-accent-fg mt-0.5" />
             <div className="space-y-2 text-sm">
               <p className="text-accent-fg">
-                <strong>Code-First Configuration:</strong> Item types are
-                defined in code with TypeScript type safety — their names,
-                fields, relationships and numbering ship with the release. Which
-                lifecycle governs a type is the runtime setting, and it takes
-                effect immediately.
+                <strong>{t('codeFirstLabel')}</strong>{' '}
+                {t('codeFirstDescription')}
               </p>
               <p className="text-accent-fg">
-                Access is granted by role rather than per item type; see{' '}
+                {t('accessByRolePrefix')}{' '}
                 <Link to="/admin/roles" className="underline">
-                  Roles
+                  {tc('roles')}
                 </Link>
                 .
               </p>
@@ -157,10 +156,14 @@ function ItemTypesConfigPage() {
                 <div className="flex items-center gap-2">
                   <Package className="w-5 h-5 text-fg-secondary" />
                   <div>
-                    <CardTitle>{config.mergedConfig.label}</CardTitle>
+                    <CardTitle>{getItemTypeLabel(config.itemType)}</CardTitle>
                     <CardDescription>
-                      Type: <code className="text-xs">{config.itemType}</code>
+                      {getItemTypeDescription(config.itemType)}
                     </CardDescription>
+                    <p className="text-xs text-fg-subtle">
+                      {tc('type')}:{' '}
+                      <code className="text-xs">{config.itemType}</code>
+                    </p>
                   </div>
                 </div>
                 <Link
@@ -169,7 +172,7 @@ function ItemTypesConfigPage() {
                 >
                   <Button variant="outline" size="sm">
                     <Edit className="w-4 h-4 mr-2" />
-                    Configure
+                    {t('configure')}
                   </Button>
                 </Link>
               </div>
@@ -177,13 +180,13 @@ function ItemTypesConfigPage() {
             <CardContent className="space-y-4">
               {/* Status badges */}
               <div className="flex gap-2">
-                <Badge variant="secondary">Code Definition</Badge>
+                <Badge variant="secondary">{t('codeDefinition')}</Badge>
                 {config.hasRuntimeConfig && (
                   <Badge
                     variant="plain"
                     className="bg-success-soft text-success-fg"
                   >
-                    Runtime Override
+                    {t('runtimeOverride')}
                     {config.runtimeConfig &&
                       ` (v${config.runtimeConfig.version})`}
                   </Badge>
@@ -193,12 +196,14 @@ function ItemTypesConfigPage() {
               {/* Relationships */}
               <div>
                 <h4 className="text-sm font-semibold text-fg-secondary mb-2">
-                  Relationships ({config.mergedConfig.relationships.length}):
+                  {t('relationshipsCount', {
+                    count: config.mergedConfig.relationships.length,
+                  })}
                 </h4>
                 <p className="text-sm text-fg-secondary">
                   {config.mergedConfig.relationships
                     .map((rel) => rel.label)
-                    .join(', ') || 'None defined'}
+                    .join(', ') || t('noneDefined')}
                 </p>
               </div>
             </CardContent>
@@ -211,12 +216,9 @@ function ItemTypesConfigPage() {
           <CardContent>
             <Package className="w-12 h-12 mx-auto text-fg-subtle mb-4" />
             <h3 className="text-lg font-semibold text-fg-secondary">
-              No Item Types Found
+              {t('noItemTypesFound')}
             </h3>
-            <p className="text-fg-muted mt-2">
-              Item types should be registered in code. Check the server logs for
-              registration errors.
-            </p>
+            <p className="text-fg-muted mt-2">{t('noItemTypesDescription')}</p>
           </CardContent>
         </Card>
       )}

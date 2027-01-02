@@ -2,10 +2,13 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Calendar, Clock, Edit, Trash2, User } from 'lucide-react'
+import { kanbanBoard_i18n_namespace } from './KanbanBoard.i18n'
 import type { Task } from '@cascadia/commons/items/types/task'
 import { Badge, Button, Card, CardContent, CardHeader } from '@/components/ui'
 import { useLifecyclePhases } from '@/hooks/useLifecyclePhases'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 interface KanbanBoardProps {
   tasks: Array<Task>
@@ -29,6 +32,20 @@ const COLUMN_TINT_BY_COLOR: Record<string, string> = {
   slate: 'bg-surface-muted',
 }
 
+const PRIORITY_KEYS = {
+  Low: 'low',
+  Medium: 'medium',
+  High: 'high',
+  Critical: 'critical',
+} as const
+
+type PriorityValue = keyof typeof PRIORITY_KEYS
+
+const priorityKey = (priority: string) =>
+  priority in PRIORITY_KEYS
+    ? PRIORITY_KEYS[priority as PriorityValue]
+    : undefined
+
 const priorityColors: Record<string, string> = {
   Low: 'bg-surface-strong text-fg-secondary',
   Medium: 'bg-accent-soft text-accent-fg',
@@ -42,7 +59,13 @@ export function KanbanBoard({
   onTaskEdit,
   onTaskDelete,
 }: KanbanBoardProps) {
+  const { t } = useTranslation(kanbanBoard_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const [draggedTask, setDraggedTask] = useState<Task | null>(null)
+  const priorityLabel = (priority: string) => {
+    const key = priorityKey(priority)
+    return key ? tc(key) : priority
+  }
 
   // One column per state of the Task lifecycle, in its configured order and
   // under its configured names - the board is the lifecycle, drawn sideways
@@ -95,7 +118,7 @@ export function KanbanBoard({
   return (
     <div
       role="group"
-      aria-label="Task board"
+      aria-label={t('taskBoard')}
       tabIndex={0}
       className="flex gap-4 overflow-x-auto pb-4"
     >
@@ -122,7 +145,7 @@ export function KanbanBoard({
             <div className="bg-surface-muted rounded-b-lg p-3 min-h-[600px] space-y-3">
               {columnTasks.length === 0 ? (
                 <p className="text-sm text-fg-muted text-center py-8">
-                  No tasks
+                  {t('noTasks')}
                 </p>
               ) : (
                 columnTasks.map((task) => (
@@ -147,7 +170,7 @@ export function KanbanBoard({
                           <Badge
                             className={`text-xs ${priorityColors[task.priority] || ''}`}
                           >
-                            {task.priority}
+                            {priorityLabel(task.priority)}
                           </Badge>
                         )}
                       </div>
@@ -183,7 +206,11 @@ export function KanbanBoard({
                         {task.estimatedHours && (
                           <div className="flex items-center gap-1">
                             <Clock className="h-3 w-3" />
-                            <span>{task.estimatedHours}h estimated</span>
+                            <span>
+                              {t('hoursEstimated', {
+                                hours: task.estimatedHours,
+                              })}
+                            </span>
                           </div>
                         )}
 
@@ -223,12 +250,12 @@ export function KanbanBoard({
                             className="flex-1 h-7 text-xs"
                           >
                             <Edit className="h-3 w-3 mr-1" />
-                            Edit
+                            {tc('edit')}
                           </Button>
                         )}
                         {onTaskDelete && (
                           <Button
-                            aria-label="Delete"
+                            aria-label={tc('delete')}
                             variant="ghost"
                             size="sm"
                             onClick={() => onTaskDelete(task)}

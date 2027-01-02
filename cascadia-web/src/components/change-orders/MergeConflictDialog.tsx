@@ -10,7 +10,9 @@ import {
   RefreshCw,
   X,
 } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { formatConflictName } from './conflict-name'
+import { mergeConflictDialog_i18n_namespace } from './MergeConflictDialog.i18n'
 import type {
   FieldConflict,
   MergeConflict,
@@ -25,6 +27,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 export type ConflictResolution = 'keep_ours' | 'keep_theirs' | 'skip'
 export type FieldResolution = 'ours' | 'theirs'
@@ -54,9 +57,12 @@ export interface ExtendedMergeConflict extends Omit<
 }
 
 // Helper to format values for display
-function formatValue(value: unknown): string {
-  if (value === null || value === undefined) return '(empty)'
-  if (typeof value === 'boolean') return value ? 'Yes' : 'No'
+function formatValue(
+  value: unknown,
+  labels: { empty: string; yes: string; no: string },
+): string {
+  if (value === null || value === undefined) return labels.empty
+  if (typeof value === 'boolean') return value ? labels.yes : labels.no
   if (typeof value === 'object') return JSON.stringify(value)
   return String(value)
 }
@@ -84,6 +90,13 @@ function FieldConflictResolver({
   ) => void
   disabled: boolean
 }) {
+  const { t } = useTranslation(mergeConflictDialog_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
+  const valueLabels = {
+    empty: t('emptyValue'),
+    yes: tc('yes'),
+    no: tc('no'),
+  }
   const [expanded, setExpanded] = useState(true)
 
   if (!conflict.fieldConflicts || conflict.fieldConflicts.length === 0) {
@@ -97,8 +110,9 @@ function FieldConflictResolver({
         onClick={() => setExpanded(!expanded)}
       >
         <span className="text-sm font-medium text-fg-secondary">
-          {conflict.fieldConflicts.length} field conflict
-          {conflict.fieldConflicts.length !== 1 ? 's' : ''}
+          {t('fieldConflictCount', {
+            count: conflict.fieldConflicts.length,
+          })}
         </span>
         {expanded ? (
           <ChevronUp className="h-4 w-4 text-fg-muted" />
@@ -130,7 +144,7 @@ function FieldConflictResolver({
                       }
                       disabled={disabled}
                     >
-                      Ours
+                      {t('ours')}
                     </button>
                     <button
                       className={`px-2 py-1 text-xs rounded ${
@@ -143,31 +157,31 @@ function FieldConflictResolver({
                       }
                       disabled={disabled}
                     >
-                      Theirs
+                      {t('theirs')}
                     </button>
                   </div>
                 </div>
                 <div className="grid grid-cols-3 gap-2 text-xs">
                   <div>
-                    <span className="text-fg-muted">Base:</span>
+                    <span className="text-fg-muted">{t('base')}:</span>
                     <p className="text-fg-secondary break-words">
-                      {formatValue(fc.baseValue)}
+                      {formatValue(fc.baseValue, valueLabels)}
                     </p>
                   </div>
                   <div>
-                    <span className="text-accent-fg">Ours:</span>
+                    <span className="text-accent-fg">{t('ours')}:</span>
                     <p
                       className={`break-words ${resolution === 'ours' ? 'font-bold text-accent-fg' : 'text-accent-fg/70'}`}
                     >
-                      {formatValue(fc.ourValue)}
+                      {formatValue(fc.ourValue, valueLabels)}
                     </p>
                   </div>
                   <div>
-                    <span className="text-warning-fg">Theirs:</span>
+                    <span className="text-warning-fg">{t('theirs')}:</span>
                     <p
                       className={`break-words ${resolution === 'theirs' ? 'font-bold text-warning-fg' : 'text-warning-fg/70'}`}
                     >
-                      {formatValue(fc.theirValue)}
+                      {formatValue(fc.theirValue, valueLabels)}
                     </p>
                   </div>
                 </div>
@@ -191,6 +205,13 @@ export function MergeConflictDialog({
   onResolve,
   isResolving = false,
 }: MergeConflictDialogProps) {
+  const { t } = useTranslation(mergeConflictDialog_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
+  const resolutionLabels: Record<ConflictResolution, string> = {
+    keep_ours: t('resolutionKeepOurs'),
+    keep_theirs: t('resolutionKeepTheirs'),
+    skip: t('resolutionSkip'),
+  }
   // Track item-level resolution for each conflict
   const [resolutions, setResolutions] = useState<
     Map<string, ConflictResolution>
@@ -272,12 +293,10 @@ export function MergeConflictDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <AlertTriangle className="h-5 w-5 text-warning-fg" />
-            Merge Conflicts Detected
+            {t('mergeConflicts')}
           </DialogTitle>
           <DialogDescription>
-            The following items have been modified on the main branch since{' '}
-            {changeOrderNumber} was created. Choose how to resolve each conflict
-            before releasing.
+            {t('mergeConflictsDescription', { changeOrderNumber })}
           </DialogDescription>
         </DialogHeader>
 
@@ -286,7 +305,7 @@ export function MergeConflictDialog({
           {otherConflicts.length > 0 && (
             <div className="space-y-2">
               <h4 className="text-sm font-medium text-danger-fg">
-                Blocking Issues
+                {t('blockingIssues')}
               </h4>
               {otherConflicts.map((conflict, index) => (
                 <div
@@ -311,7 +330,7 @@ export function MergeConflictDialog({
           {resolvableConflicts.length > 0 && (
             <div className="space-y-3">
               <h4 className="text-sm font-medium text-fg-secondary">
-                Concurrent Modifications
+                {t('concurrentModifications')}
               </h4>
               {resolvableConflicts.map((conflict) => {
                 const currentResolution = resolutions.get(conflict.itemId)
@@ -334,8 +353,8 @@ export function MergeConflictDialog({
                         </p>
                       </div>
                       {currentResolution && (
-                        <Badge variant="outline" className="capitalize">
-                          {currentResolution.replace('_', ' ')}
+                        <Badge variant="outline">
+                          {resolutionLabels[currentResolution]}
                         </Badge>
                       )}
                     </div>
@@ -355,7 +374,7 @@ export function MergeConflictDialog({
                         disabled={isResolving || cannot('keep_ours')}
                       >
                         <Check className="h-4 w-4 mr-1" />
-                        Keep ECO Changes
+                        {t('keepEcoChanges')}
                       </Button>
                       <Button
                         size="sm"
@@ -370,7 +389,7 @@ export function MergeConflictDialog({
                         disabled={isResolving || cannot('keep_theirs')}
                       >
                         <RefreshCw className="h-4 w-4 mr-1" />
-                        Keep Main Version
+                        {t('keepMainVersion')}
                       </Button>
                       <Button
                         size="sm"
@@ -381,7 +400,7 @@ export function MergeConflictDialog({
                         disabled={isResolving}
                       >
                         <X className="h-4 w-4 mr-1" />
-                        Skip Item
+                        {t('skipItem')}
                       </Button>
                     </div>
 
@@ -412,14 +431,14 @@ export function MergeConflictDialog({
 
           {conflicts.length === 0 && (
             <p className="text-center text-fg-muted py-4">
-              No conflicts to resolve.
+              {t('noConflictsToResolve')}
             </p>
           )}
         </div>
 
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={isResolving}>
-            Cancel
+            {tc('cancel')}
           </Button>
           {resolvableConflicts.length > 0 && otherConflicts.length === 0 && (
             <Button
@@ -427,8 +446,8 @@ export function MergeConflictDialog({
               disabled={!allResolved || isResolving}
             >
               {isResolving
-                ? 'Resolving...'
-                : `Resolve ${resolvableConflicts.length} Conflicts`}
+                ? t('resolving')
+                : t('resolveCount', { count: resolvableConflicts.length })}
             </Button>
           )}
         </DialogFooter>

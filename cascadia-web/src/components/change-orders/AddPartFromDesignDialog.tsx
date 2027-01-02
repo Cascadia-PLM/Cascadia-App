@@ -4,8 +4,10 @@
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, Info, Loader2, Search } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { formatRevision } from '@cascadia/commons/types/lifecycle'
 import { leftOutDesignsNote } from './added-items-answer'
+import { addPartFromDesignDialog_i18n_namespace } from './AddPartFromDesignDialog.i18n'
 import type { AddedItemsAnswer } from './added-items-answer'
 import type { ChangeAction } from '@cascadia/commons/types/lifecycle'
 import type { DataGridColumn } from '@/components/ui/DataGrid'
@@ -32,6 +34,7 @@ import {
 } from '@/components/ui'
 import { DataGrid } from '@/components/ui/DataGrid'
 import { apiFetch } from '@/api/client'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { changeOrderAffectedItemsQuery } from '@/query/options/change-orders'
 import { designItemsGridQuery } from '@/query/options/design-items'
@@ -93,6 +96,8 @@ export function AddPartFromDesignDialog({
   branchId,
   onSuccess,
 }: AddPartFromDesignDialogProps) {
+  const { t } = useTranslation(addPartFromDesignDialog_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { alert } = useAlertDialog()
   const { handleError, showWarning } = useErrorHandler()
   const isLibrary = designType === 'Library'
@@ -300,10 +305,7 @@ export function AddPartFromDesignDialog({
       })
 
       if (itemsPayload.length === 0) {
-        showWarning(
-          'Nothing to add',
-          'None of the selected items are in a state this change order can act on.',
-        )
+        showWarning(t('nothingToAdd'), t('nothingToAddDescription'))
         return
       }
 
@@ -317,14 +319,14 @@ export function AddPartFromDesignDialog({
       )
 
       alert({
-        title: 'Items Added',
-        description: `${selectedItems.length} item${selectedItems.length !== 1 ? 's' : ''} added to the change order.${leftOutDesignsNote(answer)}`,
+        title: t('itemsAdded'),
+        description: `${t('addedDescription', { count: selectedItems.length })}${leftOutDesignsNote(answer)}`,
       })
 
       onOpenChange(false)
       onSuccess()
     } catch (error) {
-      handleError(error, { title: 'Failed to add items to the change order' })
+      handleError(error, { title: t('failedAddItemsChangeOrder') })
     } finally {
       setSubmitting(false)
     }
@@ -380,24 +382,24 @@ export function AddPartFromDesignDialog({
       }
 
       alert({
-        title: 'Parts Imported',
-        description: `${selectedImportItems.length} part${selectedImportItems.length !== 1 ? 's' : ''} imported as usages into the Library.`,
+        title: t('partsImported'),
+        description: t('importedDescription', {
+          count: selectedImportItems.length,
+        }),
       })
 
       onOpenChange(false)
       onSuccess()
     } catch (error) {
-      handleError(error, {
-        title: 'Failed to import parts — some may have been partially imported',
-      })
+      handleError(error, { title: t('importFailed') })
     } finally {
       setSubmitting(false)
     }
   }
 
   const scopeOptions: Array<{ value: ImportDesignScope; label: string }> = [
-    { value: 'all', label: 'All Designs' },
-    { value: 'library', label: 'Libraries' },
+    { value: 'all', label: t('allDesigns') },
+    { value: 'library', label: tc('designLibraries') },
   ]
 
   // Determine effective selected items for display
@@ -450,14 +452,14 @@ export function AddPartFromDesignDialog({
     },
     {
       id: 'itemNumber',
-      header: 'Item',
+      header: tc('item'),
       accessorKey: 'itemNumber',
       enableSorting: false,
       meta: { width: '140px' },
     },
     {
       id: 'name',
-      header: 'Name',
+      header: tc('name'),
       accessorKey: 'name',
       enableSorting: false,
       cell: ({
@@ -472,7 +474,7 @@ export function AddPartFromDesignDialog({
     },
     {
       id: 'revision',
-      header: 'Rev',
+      header: tc('revision'),
       accessorKey: 'revision',
       enableSorting: false,
       meta: { width: '60px', align: 'center' as const },
@@ -480,7 +482,7 @@ export function AddPartFromDesignDialog({
     },
     {
       id: 'state',
-      header: 'State',
+      header: tc('lifecycleState'),
       accessorKey: 'state',
       enableSorting: false,
       cell: ({
@@ -504,7 +506,7 @@ export function AddPartFromDesignDialog({
         if (affectedItemIds.has(row.original.id)) {
           return (
             <Badge variant="outline" className="text-xs">
-              Already in ECO
+              {t('alreadyInEco')}
             </Badge>
           )
         }
@@ -522,7 +524,7 @@ export function AddPartFromDesignDialog({
         <div className="relative flex-1">
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-fg-subtle" />
           <Input
-            placeholder="Search by item number or name..."
+            placeholder={t('searchByItemOrName')}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="pl-9 h-8"
@@ -538,12 +540,12 @@ export function AddPartFromDesignDialog({
                 : {})}
               onCheckedChange={(checked) => toggleAllOnPage(!!checked)}
             />
-            All on page
+            {t('allOnPage')}
           </label>
         )}
         {selectedIds.size > 0 && (
           <Badge variant="default" className="text-xs whitespace-nowrap">
-            {selectedIds.size} selected
+            {t('selectedCount', { count: selectedIds.size })}
           </Badge>
         )}
       </div>
@@ -573,9 +575,7 @@ export function AddPartFromDesignDialog({
           defaultPageSize={20}
           pageSizeOptions={[20, 50, 100]}
           emptyMessage={
-            searchQuery
-              ? 'No parts match your search.'
-              : 'No parts found in this design.'
+            searchQuery ? t('noPartsMatchSearch') : t('noPartsInDesign')
           }
         />
       </div>
@@ -589,18 +589,18 @@ export function AddPartFromDesignDialog({
           <DialogTitle>
             {step === 'select'
               ? isLibrary
-                ? `Add Parts to ${designName}`
-                : `Add Parts from ${designName}`
-              : `Review ${effectiveSelectedCount} Items`}
+                ? t('addPartsToDesign', { design: designName })
+                : t('addPartsFromDesign', { design: designName })
+              : t('reviewItems', { count: effectiveSelectedCount })}
           </DialogTitle>
           <DialogDescription>
             {step === 'select'
               ? isLibrary
-                ? 'Add existing library parts or import from other designs.'
-                : 'Select parts to add as affected items in this change order.'
+                ? t('descLibrary')
+                : t('descSelect')
               : isLibrary && libraryMode === 'import'
-                ? 'Review the parts to be imported as usages.'
-                : 'Review the change actions for each item before adding them.'}
+                ? t('descImportReview')
+                : t('descReview')}
           </DialogDescription>
         </DialogHeader>
 
@@ -620,7 +620,7 @@ export function AddPartFromDesignDialog({
                       : 'text-fg-secondary hover:text-fg',
                   )}
                 >
-                  Add from Library
+                  {t('addFromLibrary')}
                 </button>
                 <button
                   type="button"
@@ -632,7 +632,7 @@ export function AddPartFromDesignDialog({
                       : 'text-fg-secondary hover:text-fg',
                   )}
                 >
-                  Import from Designs
+                  {t('importFromDesigns')}
                 </button>
               </div>
 
@@ -642,7 +642,7 @@ export function AddPartFromDesignDialog({
                   {/* Scope selector */}
                   <div>
                     <Label className="text-sm font-medium mb-2 block">
-                      Source
+                      {tc('source')}
                     </Label>
                     <div className="flex gap-1 p-1 bg-surface-muted rounded-lg">
                       {scopeOptions.map((option) => (
@@ -668,7 +668,7 @@ export function AddPartFromDesignDialog({
                     <div className="relative flex-1">
                       <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-fg-subtle" />
                       <Input
-                        placeholder="Search by part number or name (min 2 characters)..."
+                        placeholder={t('searchByPartOrNameMin2')}
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         className="pl-9 h-8"
@@ -679,7 +679,7 @@ export function AddPartFromDesignDialog({
                         variant="default"
                         className="text-xs whitespace-nowrap"
                       >
-                        {selectedIds.size} selected
+                        {t('selectedCount', { count: selectedIds.size })}
                       </Badge>
                     )}
                   </div>
@@ -692,11 +692,11 @@ export function AddPartFromDesignDialog({
                       </div>
                     ) : searchQuery.length < 2 ? (
                       <div className="text-center py-8 text-sm text-fg-muted">
-                        Type at least 2 characters to search across designs.
+                        {t('typeAtLeast2Across')}
                       </div>
                     ) : importResults.length === 0 ? (
                       <div className="text-center py-8 text-sm text-fg-muted">
-                        No parts found matching your search.
+                        {t('noPartsFoundSearch')}
                       </div>
                     ) : (
                       <div className="divide-y divide-border">
@@ -740,7 +740,7 @@ export function AddPartFromDesignDialog({
                               )}
                               {isAffected && (
                                 <Badge variant="outline" className="text-xs">
-                                  Already in ECO
+                                  {t('alreadyInEco')}
                                 </Badge>
                               )}
                             </label>
@@ -769,12 +769,10 @@ export function AddPartFromDesignDialog({
               <Info className="h-5 w-5 text-accent-fg flex-shrink-0 mt-0.5" />
               <div className="text-sm">
                 <p className="font-medium text-accent-fg">
-                  Importing as Usages
+                  {t('importingAsUsages')}
                 </p>
                 <p className="text-accent-fg mt-0.5">
-                  These parts will be imported as usages into the Library design
-                  and registered as ECO affected items with action{' '}
-                  <strong>Add</strong>.
+                  {t('importingAsUsagesNotice')}
                 </p>
               </div>
             </div>
@@ -783,12 +781,20 @@ export function AddPartFromDesignDialog({
               <Table scrollContainer={false}>
                 <TableHeader className="sticky top-0">
                   <TableRow>
-                    <TableHead>Item</TableHead>
-                    <TableHead>Name</TableHead>
-                    <TableHead className="text-center!">Rev</TableHead>
-                    <TableHead className="text-center!">State</TableHead>
-                    <TableHead className="text-center!">Source</TableHead>
-                    <TableHead className="text-center!">Action</TableHead>
+                    <TableHead>{tc('item')}</TableHead>
+                    <TableHead>{tc('name')}</TableHead>
+                    <TableHead className="text-center!">
+                      {tc('revision')}
+                    </TableHead>
+                    <TableHead className="text-center!">
+                      {tc('lifecycleState')}
+                    </TableHead>
+                    <TableHead className="text-center!">
+                      {tc('source')}
+                    </TableHead>
+                    <TableHead className="text-center!">
+                      {tc('action')}
+                    </TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -830,11 +836,11 @@ export function AddPartFromDesignDialog({
 
             <div className="space-y-2">
               <Label htmlFor="import-parts-description">
-                Description (optional)
+                {tc('descriptionOptional')}
               </Label>
               <Textarea
                 id="import-parts-description"
-                placeholder="Describe why these parts are being imported..."
+                placeholder={t('describeImportPlaceholder')}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 rows={2}
@@ -848,12 +854,20 @@ export function AddPartFromDesignDialog({
               <Table scrollContainer={false}>
                 <TableHeader className="sticky top-0">
                   <TableRow>
-                    <TableHead>Item</TableHead>
-                    <TableHead>Name</TableHead>
-                    <TableHead className="text-center!">Rev</TableHead>
-                    <TableHead className="text-center!">State</TableHead>
-                    <TableHead className="text-center!">Action</TableHead>
-                    <TableHead className="text-center!">Target</TableHead>
+                    <TableHead>{tc('item')}</TableHead>
+                    <TableHead>{tc('name')}</TableHead>
+                    <TableHead className="text-center!">
+                      {tc('revision')}
+                    </TableHead>
+                    <TableHead className="text-center!">
+                      {tc('lifecycleState')}
+                    </TableHead>
+                    <TableHead className="text-center!">
+                      {tc('action')}
+                    </TableHead>
+                    <TableHead className="text-center!">
+                      {tc('target')}
+                    </TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -892,7 +906,7 @@ export function AddPartFromDesignDialog({
                               }
                             >
                               <SelectTrigger
-                                aria-label="Change action"
+                                aria-label={t('changeAction')}
                                 className="h-7 w-24 text-xs"
                               >
                                 <SelectValue />
@@ -918,14 +932,17 @@ export function AddPartFromDesignDialog({
                               }
                               className="text-xs"
                             >
-                              {available.at(0)?.label ?? 'No action available'}
+                              {available.at(0)?.label ?? t('noActionAvailable')}
                             </Badge>
                           )}
                         </TableCell>
                         <TableCell className="text-center text-xs text-fg-muted">
                           {target?.targetState
                             ? target.targetRevision
-                              ? `Rev ${target.targetRevision} (${target.targetState})`
+                              ? tc('revisionWithState', {
+                                  revision: target.targetRevision,
+                                  state: target.targetState,
+                                })
                               : target.targetState
                             : (itemOptions?.blockedReason ?? '—')}
                         </TableCell>
@@ -938,11 +955,11 @@ export function AddPartFromDesignDialog({
 
             <div className="space-y-2">
               <Label htmlFor="add-parts-description">
-                Description (optional)
+                {tc('descriptionOptional')}
               </Label>
               <Textarea
                 id="add-parts-description"
-                placeholder="Describe the changes..."
+                placeholder={t('describeChangesPlaceholder')}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 rows={2}
@@ -959,18 +976,18 @@ export function AddPartFromDesignDialog({
               className="mr-auto"
             >
               <ArrowLeft className="h-4 w-4 mr-1" />
-              Back
+              {tc('back')}
             </Button>
           )}
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
+            {tc('cancel')}
           </Button>
           {step === 'select' ? (
             <Button
               onClick={() => setStep('review')}
               disabled={selectedIds.size === 0}
             >
-              Review ({selectedIds.size})
+              {t('reviewButton', { count: selectedIds.size })}
             </Button>
           ) : (
             <Button
@@ -983,8 +1000,8 @@ export function AddPartFromDesignDialog({
             >
               {submitting && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
               {isLibrary && libraryMode === 'import'
-                ? `Import ${effectiveSelectedCount} Part${effectiveSelectedCount !== 1 ? 's' : ''}`
-                : `Add ${selectedItems.length} Item${selectedItems.length !== 1 ? 's' : ''} to Change Order`}
+                ? t('importButton', { count: effectiveSelectedCount })
+                : t('addButton', { count: selectedItems.length })}
             </Button>
           )}
         </DialogFooter>

@@ -2,7 +2,9 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { useQuery } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import { ConnectedAppsTable } from './ConnectedAppsTable'
+import { myConnectedAppsCard_i18n_namespace } from './MyConnectedAppsCard.i18n'
 import {
   Card,
   CardContent,
@@ -14,6 +16,7 @@ import { myConnectedAppsQuery } from '@/query'
 
 /** The apps the signed-in person has connected, and how to connect one. */
 export function MyConnectedAppsCard() {
+  const { t } = useTranslation(myConnectedAppsCard_i18n_namespace)
   const { data, error } = useQuery(myConnectedAppsQuery())
   const apps = data?.connectedApps ?? []
   const serverUrl = data?.serverUrl ?? null
@@ -24,11 +27,8 @@ export function MyConnectedAppsCard() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Connected apps</CardTitle>
-        <CardDescription>
-          Apps that signed in as you, with no key to copy. They reach Cascadia
-          through its MCP endpoint and can never do more than you can.
-        </CardDescription>
+        <CardTitle>{t('title')}</CardTitle>
+        <CardDescription>{t('description')}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         {error && (
@@ -44,14 +44,11 @@ export function MyConnectedAppsCard() {
         )}
         {serverUrl && (
           <div className="space-y-2 text-sm text-fg-secondary">
-            <p>
-              In Claude, add a custom connector with this address, then sign in
-              when it asks:
-            </p>
+            <p>{t('claudeInstruction')}</p>
             <pre className="p-3 bg-surface-muted rounded text-xs overflow-x-auto">
               {serverUrl}
             </pre>
-            <p>In Claude Code, run these two commands:</p>
+            <p>{t('claudeCodeInstruction')}</p>
             <pre className="p-3 bg-surface-muted rounded text-xs overflow-x-auto">
               {`claude mcp add --transport http cascadia ${serverUrl}
 claude mcp login cascadia`}

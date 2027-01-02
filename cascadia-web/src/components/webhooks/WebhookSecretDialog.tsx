@@ -2,7 +2,10 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { AlertTriangle, Check, Copy } from 'lucide-react'
+import { webhookSecretDialog_i18n_namespace } from './WebhookSecretDialog.i18n'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { Button } from '@/components/ui'
 import {
   Dialog,
@@ -34,6 +37,8 @@ export function WebhookSecretDialog({
   mode,
   onClose,
 }: WebhookSecretDialogProps) {
+  const { t } = useTranslation(webhookSecretDialog_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const [copy, setCopy] = useState<'idle' | 'copied' | 'failed'>('idle')
 
   const handleClose = () => {
@@ -52,13 +57,10 @@ export function WebhookSecretDialog({
         <DialogHeader>
           <DialogTitle>
             {mode === 'created'
-              ? 'Subscription created'
-              : 'Signing secret rotated'}
+              ? t('subscriptionCreated')
+              : t('signingSecretRotated')}
           </DialogTitle>
-          <DialogDescription>
-            Copy this secret now. It is stored encrypted and is never shown
-            again — a lost secret is rotated, not recovered.
-          </DialogDescription>
+          <DialogDescription>{t('copyDescription')}</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
@@ -79,7 +81,7 @@ export function WebhookSecretDialog({
                   () => setCopy('failed'),
                 )
               }}
-              title="Copy to clipboard"
+              title={t('copyToClipboard')}
             >
               {copy === 'copied' ? (
                 <Check className="h-4 w-4 text-success-fg" />
@@ -90,29 +92,22 @@ export function WebhookSecretDialog({
           </div>
 
           {copy === 'failed' && (
-            <p className="text-sm text-danger-fg">
-              Copying to the clipboard failed. Select the secret above and copy
-              it by hand before closing this.
-            </p>
+            <p className="text-sm text-danger-fg">{t('copyFailed')}</p>
           )}
 
           <div className="flex gap-2 rounded border border-warning-border bg-warning-soft p-3 text-sm text-warning-fg">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
             <div>
               {mode === 'rotated' ? (
-                <>
-                  The previous secret stopped working immediately. Deliveries
-                  signed with it will fail verification until the receiver is
-                  updated.
-                </>
+                <>{t('rotatedWarning')}</>
               ) : (
                 <>
-                  Give this to the receiver so it can verify deliveries. Every
-                  request carries an <code>X-Cascadia-Signature</code> header of
-                  the form <code>t=&lt;timestamp&gt;,v1=&lt;hmac&gt;</code>, an
-                  HMAC-SHA256 over{' '}
-                  <code>v1.&lt;timestamp&gt;.&lt;body&gt;</code>
-                  using the exact bytes received.
+                  {t('createdHelp1')} <code>X-Cascadia-Signature</code>{' '}
+                  {t('createdHelp2')}{' '}
+                  <code>t=&lt;timestamp&gt;,v1=&lt;hmac&gt;</code>
+                  {t('createdHelp3')}{' '}
+                  <code>v1.&lt;timestamp&gt;.&lt;body&gt;</code>{' '}
+                  {t('createdHelp4')}
                 </>
               )}
             </div>
@@ -121,7 +116,7 @@ export function WebhookSecretDialog({
 
         <DialogFooter>
           <Button onClick={handleClose}>
-            {copy === 'copied' ? 'Done' : 'I have copied it'}
+            {copy === 'copied' ? tc('done') : t('haveCopied')}
           </Button>
         </DialogFooter>
       </DialogContent>

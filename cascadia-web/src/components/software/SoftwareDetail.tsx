@@ -4,6 +4,7 @@
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   ArrowLeft,
   Edit,
@@ -15,8 +16,10 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
+import { assert } from '@cascadia/commons/types/assert'
 import { BuildArtifactCard } from './BuildArtifactCard'
 import { SourceViewer } from './SourceViewer'
+import { softwareDetail_i18n_namespace } from './SoftwareDetail.i18n'
 import type { Software } from '@cascadia/commons/items/types/software'
 import type { Design } from '@cascadia/commons/types/design'
 import type { ItemDeleteIntent } from '@/components/items/itemBranchActions'
@@ -66,19 +69,26 @@ import {
   createRequiresBranch,
   designStatusQuery,
 } from '@/query'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 const SOFTWARE_TYPE_OPTIONS = [
-  { value: 'firmware', label: 'Firmware' },
-  { value: 'application', label: 'Application' },
-  { value: 'library', label: 'Library' },
-  { value: 'configuration', label: 'Configuration' },
-  { value: 'fpga', label: 'FPGA' },
-]
+  { value: 'firmware', labelKey: 'firmware' },
+  { value: 'application', labelKey: 'application' },
+  { value: 'library', labelKey: 'library' },
+  { value: 'configuration', labelKey: 'configuration' },
+  { value: 'fpga', labelKey: 'fpga' },
+] as const satisfies ReadonlyArray<{
+  value: string
+  labelKey: 'firmware' | 'application' | 'library' | 'configuration' | 'fpga'
+}>
 
 const SOURCE_MODE_OPTIONS = [
-  { value: 'internal', label: 'Internal (source lives in Cascadia)' },
-  { value: 'external', label: 'External (pinned repository ref)' },
-]
+  { value: 'internal', labelKey: 'internalOption' },
+  { value: 'external', labelKey: 'externalOption' },
+] as const satisfies ReadonlyArray<{
+  value: string
+  labelKey: 'internalOption' | 'externalOption'
+}>
 
 const createEmptySoftware = (defaultDesignId?: string): Software => ({
   id: undefined,
@@ -117,11 +127,12 @@ function ExternalRepositoryField({
   url?: string | null
   className?: string
 }) {
+  const { t } = useTranslation(softwareDetail_i18n_namespace)
   const isLink = !!url && /^https?:\/\//i.test(url)
 
   return (
     <div className={className}>
-      <dt className="text-sm font-medium text-fg-muted">Repository</dt>
+      <dt className="text-sm font-medium text-fg-muted">{t('repository')}</dt>
       <dd className="mt-1 break-all text-sm">
         {isLink ? (
           <a
@@ -134,7 +145,7 @@ function ExternalRepositoryField({
             <ExternalLink className="h-3.5 w-3.5 shrink-0" />
           </a>
         ) : (
-          <span className="text-fg-muted">No repository URL recorded</span>
+          <span className="text-fg-muted">{t('noRepositoryUrl')}</span>
         )}
       </dd>
     </div>
@@ -142,16 +153,15 @@ function ExternalRepositoryField({
 }
 
 function ExternalSourcePanel({ software }: { software: Software }) {
+  const { t } = useTranslation(softwareDetail_i18n_namespace)
   return (
     <Card>
       <CardHeader>
-        <CardTitle>External source</CardTitle>
+        <CardTitle>{t('externalSourceTitle')}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-5">
         <p className="text-sm text-fg-secondary">
-          Development takes place outside Cascadia. This repository pin is
-          maintained manually; Cascadia does not fetch, mirror, or synchronize
-          the repository.
+          {t('externalSourceDescription')}
         </p>
         <FieldList className="grid grid-cols-1 gap-5 md:grid-cols-2">
           <ExternalRepositoryField
@@ -159,11 +169,11 @@ function ExternalSourcePanel({ software }: { software: Software }) {
             className="md:col-span-2"
           />
           <ViewEditStatic
-            label="Pinned reference"
+            label={t('pinnedReference')}
             value={software.externalRef}
           />
           <ViewEditStatic
-            label="Commit SHA"
+            label={t('commitSha')}
             value={software.externalCommitSha}
           />
         </FieldList>
@@ -195,8 +205,18 @@ export function SoftwareDetail({
   activeTab = 'details',
   onTabChange,
 }: SoftwareDetailProps) {
+  const { t } = useTranslation(softwareDetail_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const navigate = useNavigate()
   const { confirm } = useAlertDialog()
+  const softwareTypeOptions = SOFTWARE_TYPE_OPTIONS.map((option) => ({
+    value: option.value,
+    label: t(option.labelKey),
+  }))
+  const sourceModeOptions = SOURCE_MODE_OPTIONS.map((option) => ({
+    value: option.value,
+    label: t(option.labelKey),
+  }))
   const { handleError } = useErrorHandler()
 
   const isCreateMode = !initialSoftware?.id
@@ -326,7 +346,7 @@ export function SoftwareDetail({
           return
         }
       } catch (error) {
-        handleError(error, { title: 'Cannot edit item' })
+        handleError(error, { title: tc('cannotEditItem') })
         return
       }
     }
@@ -415,7 +435,7 @@ export function SoftwareDetail({
       title: branchActions.deleteTitle,
       description: branchActions.deleteDescription,
       actionLabel: branchActions.deleteButtonLabel,
-      cancelLabel: 'Cancel',
+      cancelLabel: tc('cancel'),
       variant: 'destructive',
       onConfirm: async () => {
         await onDelete(branchActions.deleteIntent)
@@ -434,19 +454,21 @@ export function SoftwareDetail({
     // button opens the CheckoutDialog and revises onto a branch. What is left
     // is the context itself.
     if (editLock.lockedByOther) {
-      return `Checked out by ${editLock.lockHolderLabel}`
+      return tc('checkedOutBy', {
+        name: editLock.lockHolderLabel ?? '',
+      })
     }
     if (needsCheckout) {
       return undefined
     }
     if (!isEditable) {
       if (context.type === 'tag' || context.type === 'commit') {
-        return 'Cannot edit historical versions'
+        return tc('cannotEditHistorical')
       }
       if (context.type === 'main' && editLock.isMainProtected) {
-        return 'This design has released items, so main is protected. Switch to an ECO or workspace branch to edit this item.'
+        return t('mainProtected')
       }
-      return 'Editing not available in this context'
+      return tc('editingUnavailable')
     }
     return undefined
   }
@@ -464,10 +486,12 @@ export function SoftwareDetail({
    */
   const getSourceReadOnlyReason = (): string | undefined => {
     if (editLock.lockedByOther) {
-      return `Checked out by ${editLock.lockHolderLabel}`
+      return tc('checkedOutBy', {
+        name: editLock.lockHolderLabel ?? '',
+      })
     }
     if (context.type === 'tag' || context.type === 'commit') {
-      return 'Historical versions are read-only.'
+      return t('sourceReadOnlyHistorical')
     }
     // Released on main only — the Revise button beside this tab is the way
     // out, and it is the same `needsCheckout` the Edit button branches on.
@@ -475,13 +499,13 @@ export function SoftwareDetail({
     // reroutes through `saveChanges` and mints the working copy, so gating
     // on the state alone (as this did) refused an edit the server accepts.
     if (needsCheckout) {
-      return 'Released source is read-only. Revise this item to edit it.'
+      return t('sourceReadOnlyReleased')
     }
     if (context.type === 'main' && editLock.isMainProtected) {
-      return 'This design has released items, so main is protected. Switch to an ECO or workspace branch to edit this item.'
+      return t('mainProtected')
     }
     if (editContext?.isBranchLocked) {
-      return 'This branch is locked while its change order is out for approval.'
+      return t('sourceReadOnlyBranchLocked')
     }
     return undefined
   }
@@ -509,19 +533,32 @@ export function SoftwareDetail({
     }
   }
 
+  const sourceModeDisplay =
+    (current.sourceMode ?? 'internal') === 'external'
+      ? t('external')
+      : t('internal')
+
+  let revisionLabel = ''
+  if (!isCreateMode) {
+    assert(current.revision !== undefined, 'Saved software has a revision')
+    revisionLabel = tc('revisionWithValue', { revision: current.revision })
+  }
+
   return (
     <PageContainer>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex items-center gap-4">
           <Link to="/software">
-            <Button aria-label="Back" variant="outline" size="icon">
+            <Button aria-label={tc('back')} variant="outline" size="icon">
               <ArrowLeft className="h-4 w-4" />
             </Button>
           </Link>
           <div>
             <div className="flex items-center gap-3">
               <h1 className="text-xl font-semibold text-fg">
-                {isCreateMode ? 'Create Software Item' : current.itemNumber}
+                {isCreateMode
+                  ? t('createSoftwareItemTitle')
+                  : current.itemNumber}
               </h1>
               {!isCreateMode && isLoadingVersion && (
                 <Loader2 className="h-5 w-5 animate-spin text-fg-subtle" />
@@ -529,8 +566,8 @@ export function SoftwareDetail({
             </div>
             <p className="text-fg-secondary mt-1">
               {isCreateMode
-                ? 'The configuration item behind a firmware or software BOM line'
-                : current.name || 'Unnamed'}
+                ? t('createSoftwareDescription')
+                : current.name || tc('unnamed')}
             </p>
           </div>
         </div>
@@ -544,7 +581,7 @@ export function SoftwareDetail({
                 disabled={isSubmitting}
               >
                 <X className="h-4 w-4 mr-2" />
-                Cancel
+                {tc('cancel')}
               </Button>
               <Button
                 onClick={handleSave}
@@ -555,10 +592,10 @@ export function SoftwareDetail({
               >
                 <Save className="h-4 w-4 mr-2" />
                 {isSubmitting
-                  ? 'Saving...'
+                  ? tc('saving')
                   : isCreateMode
-                    ? 'Create Software'
-                    : 'Save Changes'}
+                    ? t('createSoftware')
+                    : tc('saveChanges')}
               </Button>
             </>
           ) : (
@@ -633,7 +670,7 @@ export function SoftwareDetail({
             className="text-sm"
           />
           <Badge variant="secondary" className="text-sm font-mono">
-            Rev {current.revision}
+            {revisionLabel}
           </Badge>
           {current.version && (
             <Badge variant="default" className="text-sm font-mono">
@@ -653,8 +690,10 @@ export function SoftwareDetail({
             >
               <Lock className="h-3 w-3 mr-1" />
               {editLock.heldByMe
-                ? 'Checked out by you'
-                : `Checked out by ${editLock.lockHolderLabel}`}
+                ? tc('checkedOutByYou')
+                : tc('checkedOutBy', {
+                    name: editLock.lockHolderLabel ?? '',
+                  })}
             </Badge>
           )}
         </div>
@@ -677,9 +716,13 @@ export function SoftwareDetail({
             isCreateMode ? 'grid w-full grid-cols-1' : 'grid w-full grid-cols-3'
           }
         >
-          <TabsTrigger value="details">Details</TabsTrigger>
-          {!isCreateMode && <TabsTrigger value="source">Source</TabsTrigger>}
-          {!isCreateMode && <TabsTrigger value="history">History</TabsTrigger>}
+          <TabsTrigger value="details">{tc('details')}</TabsTrigger>
+          {!isCreateMode && (
+            <TabsTrigger value="source">{tc('source')}</TabsTrigger>
+          )}
+          {!isCreateMode && (
+            <TabsTrigger value="history">{tc('history')}</TabsTrigger>
+          )}
         </TabsList>
 
         <TabsContent value="details" className="mt-6">
@@ -687,25 +730,25 @@ export function SoftwareDetail({
             <div className="lg:col-span-2 space-y-6">
               <Card>
                 <CardHeader>
-                  <CardTitle>Overview</CardTitle>
+                  <CardTitle>{tc('overview')}</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <FieldList className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <ViewEditText
-                      label="Item Number"
+                      label={tc('itemNumber')}
                       value={
                         isEditing ? software.itemNumber : current.itemNumber
                       }
                       onChange={(v) => updateField('itemNumber', v)}
                       isEditing={isEditing && isCreateMode}
-                      placeholder="Auto-assigned (SW-...)"
+                      placeholder={t('itemNumberPlaceholder')}
                     />
                     <ViewEditText
-                      label="Name"
+                      label={tc('name')}
                       value={isEditing ? software.name : current.name}
                       onChange={(v) => updateField('name', v)}
                       isEditing={isEditing}
-                      placeholder="e.g., TDJ-25 Motor Firmware"
+                      placeholder={t('namePlaceholder')}
                       required
                     />
                     {isCreateMode ? (
@@ -721,11 +764,11 @@ export function SoftwareDetail({
                         isCreateMode={isCreateMode}
                         selectedBranchId={selectedBranchId}
                         onBranchChange={setSelectedBranchId}
-                        itemLabel="software item"
+                        itemLabel={t('itemLabelSoftware')}
                       />
                     ) : (
                       <ViewEditStatic
-                        label="Design"
+                        label={tc('design')}
                         value={
                           designs.find((d) => d.id === current.designId)
                             ?.name ?? current.designId
@@ -738,32 +781,32 @@ export function SoftwareDetail({
 
               <Card>
                 <CardHeader>
-                  <CardTitle>Software Information</CardTitle>
+                  <CardTitle>{t('softwareInformation')}</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <FieldList className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <ViewEditSelect
-                      label="Software Type"
+                      label={t('softwareType')}
                       value={
                         isEditing ? software.softwareType : current.softwareType
                       }
                       onChange={(v) => updateField('softwareType', v)}
                       isEditing={isEditing}
-                      options={SOFTWARE_TYPE_OPTIONS}
+                      options={softwareTypeOptions}
                     />
                     <ViewEditSelect
-                      label="Source Mode"
+                      label={t('sourceMode')}
                       value={
                         isEditing ? software.sourceMode : current.sourceMode
                       }
                       onChange={updateSourceMode}
                       isEditing={isEditing && isCreateMode}
-                      options={SOURCE_MODE_OPTIONS}
+                      options={sourceModeOptions}
                     />
                     {isEditing && software.sourceMode === 'external' && (
                       <>
                         <ViewEditText
-                          label="Repository URL"
+                          label={t('repositoryUrl')}
                           value={software.externalRepositoryUrl}
                           onChange={(v) =>
                             updateField('externalRepositoryUrl', v)
@@ -774,35 +817,33 @@ export function SoftwareDetail({
                           className="md:col-span-2"
                         />
                         <ViewEditText
-                          label="Pinned Reference"
+                          label={t('pinnedReferenceLabel')}
                           value={software.externalRef}
                           onChange={(v) => updateField('externalRef', v)}
                           isEditing
-                          placeholder="e.g., v2.3.0, release/2.3, or a commit"
+                          placeholder={t('pinnedReferencePlaceholder')}
                         />
                         <ViewEditText
-                          label="Commit SHA"
+                          label={t('commitSha')}
                           value={software.externalCommitSha}
                           onChange={(v) => updateField('externalCommitSha', v)}
                           isEditing
-                          placeholder="Optional full 40- or 64-character SHA"
+                          placeholder={t('commitShaPlaceholder')}
                         />
                         <div className="md:col-span-2 text-sm text-fg-muted">
-                          The reference is stored manually. Cascadia does not
-                          currently verify it against the repository or keep it
-                          synchronized.
+                          {t('manualRefNotice')}
                         </div>
                       </>
                     )}
                     <ViewEditText
-                      label="Version"
+                      label={tc('version')}
                       value={isEditing ? software.version : current.version}
                       onChange={(v) => updateField('version', v)}
                       isEditing={isEditing}
-                      placeholder="e.g., 2.3.0"
+                      placeholder={t('versionPlaceholder')}
                     />
                     <ViewEditText
-                      label="Target Hardware"
+                      label={t('targetHardware')}
                       value={
                         isEditing
                           ? software.targetHardware
@@ -810,14 +851,14 @@ export function SoftwareDetail({
                       }
                       onChange={(v) => updateField('targetHardware', v)}
                       isEditing={isEditing}
-                      placeholder="e.g., STM32F407, board rev C"
+                      placeholder={t('targetHardwarePlaceholder')}
                     />
                     <ViewEditText
-                      label="Toolchain"
+                      label={t('toolchain')}
                       value={isEditing ? software.toolchain : current.toolchain}
                       onChange={(v) => updateField('toolchain', v)}
                       isEditing={isEditing}
-                      placeholder="e.g., arm-none-eabi-gcc 13.2, CMake"
+                      placeholder={t('toolchainPlaceholder')}
                     />
                   </FieldList>
                 </CardContent>
@@ -825,19 +866,19 @@ export function SoftwareDetail({
 
               <Card>
                 <CardHeader>
-                  <CardTitle>Description</CardTitle>
+                  <CardTitle>{tc('description')}</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <FieldList>
                     <ViewEditTextarea
-                      label="Description"
+                      label={tc('description')}
                       hideLabel
                       value={
                         isEditing ? software.description : current.description
                       }
                       onChange={(v) => updateField('description', v)}
                       isEditing={isEditing}
-                      placeholder="What this software does, its scope, and constraints..."
+                      placeholder={t('descriptionPlaceholder')}
                     />
                   </FieldList>
                 </CardContent>
@@ -848,13 +889,13 @@ export function SoftwareDetail({
             <div className="space-y-6">
               <Card>
                 <CardHeader>
-                  <CardTitle>Source</CardTitle>
+                  <CardTitle>{tc('source')}</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <FieldList className="space-y-3">
                     <ViewEditStatic
-                      label="Mode"
-                      value={current.sourceMode ?? 'internal'}
+                      label={tc('mode')}
+                      value={sourceModeDisplay}
                     />
                     {(current.sourceMode ?? 'internal') === 'external' ? (
                       <>
@@ -862,12 +903,12 @@ export function SoftwareDetail({
                           url={current.externalRepositoryUrl}
                         />
                         <ViewEditStatic
-                          label="Pinned reference"
+                          label={t('pinnedReference')}
                           value={current.externalRef}
                         />
                         {current.externalCommitSha && (
                           <ViewEditStatic
-                            label="Commit SHA"
+                            label={t('commitSha')}
                             value={current.externalCommitSha}
                           />
                         )}
@@ -875,17 +916,17 @@ export function SoftwareDetail({
                     ) : (
                       <>
                         <ViewEditStatic
-                          label="Source snapshot"
+                          label={t('sourceSnapshot')}
                           value={
                             current.manifestId
-                              ? 'Imported (see Source tab)'
-                              : 'No source imported yet'
+                              ? t('importedSeeSource')
+                              : t('noSourceImported')
                           }
                         />
                         {current.draftManifestId && (
                           <ViewEditStatic
-                            label="Draft"
-                            value="Uncommitted changes (see Source tab)"
+                            label={t('draftLabel')}
+                            value={t('uncommittedChanges')}
                           />
                         )}
                       </>
@@ -916,7 +957,7 @@ export function SoftwareDetail({
                   >
                     <CardHeader className="pb-3">
                       <CollapsibleTrigger className="hover:opacity-70">
-                        <CardTitle>Custom Attributes</CardTitle>
+                        <CardTitle>{tc('customAttributes')}</CardTitle>
                       </CollapsibleTrigger>
                     </CardHeader>
                     <CollapsibleContent>
@@ -938,7 +979,7 @@ export function SoftwareDetail({
                           </FieldList>
                         ) : (
                           <p className="text-sm text-fg-muted">
-                            No custom attributes defined.
+                            {tc('noCustomAttributes')}
                           </p>
                         )}
                       </CardContent>
@@ -952,22 +993,22 @@ export function SoftwareDetail({
                   <Card>
                     <CardHeader>
                       <CollapsibleTrigger className="hover:opacity-70">
-                        <CardTitle>Metadata</CardTitle>
+                        <CardTitle>{tc('metadata')}</CardTitle>
                       </CollapsibleTrigger>
                     </CardHeader>
                     <CollapsibleContent>
                       <CardContent>
                         <FieldList className="space-y-3">
                           <ViewEditStatic
-                            label="Revision"
+                            label={tc('revision')}
                             value={current.revision}
                           />
                           <ViewEditStatic
-                            label="Created"
+                            label={tc('created')}
                             value={formatDate(current.createdAt)}
                           />
                           <ViewEditStatic
-                            label="Modified"
+                            label={t('modifiedLabel')}
                             value={formatDate(current.modifiedAt)}
                           />
                         </FieldList>

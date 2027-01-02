@@ -2,7 +2,9 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { createContext, useContext, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { ReactNode } from 'react'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -44,11 +46,12 @@ interface AlertDialogState {
 }
 
 export function AlertDialogProvider({ children }: { children: ReactNode }) {
+  const { t } = useTranslation(common_i18n_namespace)
   const [state, setState] = useState<AlertDialogState>({
     open: false,
     title: '',
     description: '',
-    actionLabel: 'OK',
+    actionLabel: '',
     variant: 'default',
   })
 
@@ -57,7 +60,7 @@ export function AlertDialogProvider({ children }: { children: ReactNode }) {
       open: true,
       title: options.title,
       description: options.description,
-      actionLabel: options.actionLabel || 'OK',
+      actionLabel: options.actionLabel || t('ok'),
       variant: options.variant || 'default',
     })
   }
@@ -67,8 +70,8 @@ export function AlertDialogProvider({ children }: { children: ReactNode }) {
       open: true,
       title: options.title,
       description: options.description,
-      actionLabel: options.actionLabel || 'Confirm',
-      cancelLabel: options.cancelLabel || 'Cancel',
+      actionLabel: options.actionLabel || t('confirm'),
+      cancelLabel: options.cancelLabel || t('cancel'),
       variant: options.variant || 'default',
       onConfirm: options.onConfirm,
     })

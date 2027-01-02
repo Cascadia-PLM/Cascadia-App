@@ -4,6 +4,7 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   AlertCircle,
   ArrowLeft,
@@ -12,7 +13,9 @@ import {
   Save,
 } from 'lucide-react'
 import { resolveLifecycleType } from '@cascadia/commons/lifecycles/normalize'
+import { adminItemTypeConfig_i18n_namespace } from './$itemType.i18n'
 import type { LifecyclesByChangeType } from '@/query'
+import { getItemTypeLabel } from '@/items/item-type-ui'
 import { PageContainer } from '@/components/layout'
 import {
   Badge,
@@ -36,6 +39,7 @@ import {
   useInvalidateResources,
 } from '@/query'
 import { apiFetch } from '@/api/client'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 export const Route = createFileRoute('/admin/item-types/$itemType')({
   component: ItemTypeConfigEditPage,
@@ -50,6 +54,8 @@ export const Route = createFileRoute('/admin/item-types/$itemType')({
 const CHANGE_ORDER_TYPES = ['ECO', 'ECN', 'Deviation', 'MCO', 'XCO'] as const
 
 function ItemTypeConfigEditPage() {
+  const { t } = useTranslation(adminItemTypeConfig_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { itemType } = Route.useParams()
   const invalidate = useInvalidateResources()
 
@@ -134,11 +140,11 @@ function ItemTypeConfigEditPage() {
         body: JSON.stringify({ itemType, config }),
       })
 
-      setSuccessMessage('Configuration saved successfully!')
+      setSuccessMessage(t('configurationSaved'))
       await invalidate('admin')
       setTimeout(() => setSuccessMessage(null), 5000)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'An error occurred')
+      setError(err instanceof Error ? err.message : tc('errorOccurred'))
     } finally {
       setSaving(false)
     }
@@ -159,7 +165,7 @@ function ItemTypeConfigEditPage() {
     return (
       <PageContainer maxWidth="wide">
         <p className="text-fg-secondary">
-          {loadError ? loadError.message : 'Loading configuration...'}
+          {loadError ? loadError.message : t('loadingConfiguration')}
         </p>
       </PageContainer>
     )
@@ -175,22 +181,22 @@ function ItemTypeConfigEditPage() {
           <Link to="/admin/item-types">
             <Button variant="outline" size="sm">
               <ArrowLeft className="w-4 h-4 mr-2" />
-              Back
+              {tc('back')}
             </Button>
           </Link>
           <div>
             <h1 className="text-xl font-semibold text-fg">
-              Configure {codeConfig?.label ?? itemType}
+              {t('configureType', { itemType: getItemTypeLabel(itemType) })}
             </h1>
             <p className="text-sm text-fg-muted mt-0.5">
-              Type: <code className="text-sm">{itemType}</code>
+              {t('typeLabel')} <code className="text-sm">{itemType}</code>
             </p>
           </div>
         </div>
         <div className="flex gap-2">
           <Button onClick={handleSave} disabled={saving}>
             <Save className="w-4 h-4 mr-2" />
-            {saving ? 'Saving...' : 'Save Changes'}
+            {saving ? tc('saving') : tc('saveChanges')}
           </Button>
         </div>
       </div>
@@ -221,14 +227,11 @@ function ItemTypeConfigEditPage() {
           <div className="flex items-start gap-2">
             <Badge variant="secondary">v{runtimeConfigVersion}</Badge>
             <span className="text-sm text-accent-fg">
-              The lifecycle assignment below is the runtime setting for an item
-              type. Its name, icon, fields, relationships and numbering are
-              defined in code — see the reference at the bottom of this page —
-              and access is granted by role, under{' '}
+              {t('introBeforeLink')}{' '}
               <Link to="/admin/roles" className="underline">
-                Roles
+                {tc('roles')}
               </Link>
-              .
+              {t('introAfterLink')}
             </span>
           </div>
         </CardContent>
@@ -237,36 +240,40 @@ function ItemTypeConfigEditPage() {
       {/* Numbering Scheme (read-only) */}
       <Card>
         <CardHeader>
-          <CardTitle>Item Numbering</CardTitle>
+          <CardTitle>{t('itemNumbering')}</CardTitle>
           <CardDescription>
-            How item numbers are generated for this type. Defined in code (
+            {t('numberingDescriptionBefore')}
             <code className="text-xs">
               cascadia-commons/src/items/numbering/schemes.ts
             </code>
-            ).
+            {t('numberingDescriptionAfter')}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           {numbering ? (
             <>
               <div className="flex flex-wrap items-center gap-3">
-                <span className="text-sm text-fg-secondary">Example</span>
+                <span className="text-sm text-fg-secondary">
+                  {t('example')}
+                </span>
                 <code className="text-base font-mono bg-surface-muted px-3 py-1 rounded">
                   {numbering.example ?? '—'}
                 </code>
                 <Badge variant="secondary">
                   {numbering.allowManualEntry
-                    ? 'Manual entry allowed'
-                    : 'Always auto-generated'}
+                    ? t('manualEntryAllowed')
+                    : t('alwaysAutoGenerated')}
                 </Badge>
                 {numbering.familyVariants.enabled && (
                   <Badge variant="secondary">
-                    Family variants (e.g. {numbering.familyVariants.example})
+                    {t('familyVariants', {
+                      example: numbering.familyVariants.example,
+                    })}
                   </Badge>
                 )}
               </div>
               <div className="space-y-2">
-                <Label>Pattern</Label>
+                <Label>{t('pattern')}</Label>
                 <ol className="space-y-1.5">
                   {numbering.segments.map((seg, i) => (
                     <li
@@ -281,14 +288,15 @@ function ItemTypeConfigEditPage() {
                   ))}
                 </ol>
                 <p className="text-xs text-fg-muted">
-                  Segments are joined with{' '}
-                  <code className="text-xs">"{numbering.separator}"</code>.
+                  {t('segmentsJoinedBefore')}{' '}
+                  <code className="text-xs">"{numbering.separator}"</code>
+                  {t('segmentsJoinedAfter')}
                 </p>
               </div>
             </>
           ) : (
             <p className="text-sm text-fg-secondary">
-              No numbering scheme is defined for this item type.
+              {t('noNumberingScheme')}
             </p>
           )}
         </CardContent>
@@ -300,10 +308,9 @@ function ItemTypeConfigEditPage() {
           <CardHeader>
             <div className="flex items-center justify-between">
               <div>
-                <CardTitle>Lifecycle Assignment</CardTitle>
+                <CardTitle>{t('lifecycleAssignment')}</CardTitle>
                 <CardDescription>
-                  Select the lifecycle that controls states and transitions for
-                  this item type
+                  {t('lifecycleAssignmentDescription')}
                 </CardDescription>
               </div>
               {selectedLifecycle && (
@@ -313,7 +320,7 @@ function ItemTypeConfigEditPage() {
                 >
                   <Button variant="outline" size="sm">
                     <ExternalLink className="w-4 h-4 mr-2" />
-                    Edit Lifecycle
+                    {t('editLifecycle')}
                   </Button>
                 </Link>
               )}
@@ -321,15 +328,15 @@ function ItemTypeConfigEditPage() {
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-2">
-              <Label>Lifecycle</Label>
+              <Label>{t('lifecycle')}</Label>
               <Select
                 value={lifecycleDefinitionId || '__none__'}
                 onValueChange={(value) =>
                   setLifecycleDefinitionId(value === '__none__' ? null : value)
                 }
               >
-                <SelectTrigger aria-label="Lifecycle">
-                  <SelectValue placeholder="Select a lifecycle..." />
+                <SelectTrigger aria-label={t('lifecycle')}>
+                  <SelectValue placeholder={t('selectLifecycle')} />
                 </SelectTrigger>
                 <SelectContent>
                   {availableLifecycles.map((lifecycle) => (
@@ -341,7 +348,7 @@ function ItemTypeConfigEditPage() {
               </Select>
               {codeConfig?.lifecycleDefinitionId && (
                 <p className="text-xs text-fg-muted">
-                  Code default:{' '}
+                  {t('codeDefault')}{' '}
                   {availableLifecycles.find(
                     (l) => l.id === codeConfig.lifecycleDefinitionId,
                   )?.name || codeConfig.lifecycleDefinitionId}
@@ -353,7 +360,7 @@ function ItemTypeConfigEditPage() {
             {selectedLifecycle && (
               <div className="space-y-2">
                 <Label className="text-fg-secondary">
-                  States in "{selectedLifecycle.name}"
+                  {t('statesIn', { name: selectedLifecycle.name })}
                 </Label>
                 <div className="flex flex-wrap gap-2">
                   {selectedLifecycle.states.map((state) => (
@@ -363,8 +370,8 @@ function ItemTypeConfigEditPage() {
                       className={`${getStateColorClass(state.color)} text-xs`}
                     >
                       {state.name}
-                      {state.isInitial && ' (Initial)'}
-                      {state.isFinal && ' (Final)'}
+                      {state.isInitial && t('initialStateSuffix')}
+                      {state.isFinal && t('finalStateSuffix')}
                     </Badge>
                   ))}
                 </div>
@@ -373,14 +380,14 @@ function ItemTypeConfigEditPage() {
 
             {availableLifecycles.length === 0 && (
               <div className="p-3 bg-surface-muted border border-border-strong rounded text-fg-secondary text-sm">
-                No lifecycles available.{' '}
+                {t('noLifecyclesAvailable')}{' '}
                 <Link
                   to="/lifecycles/new"
                   className="text-accent-fg hover:underline"
                 >
-                  Create a lifecycle
+                  {t('createLifecycle')}
                 </Link>{' '}
-                to assign it to this item type.
+                {t('assignLifecycleSuffix')}
               </div>
             )}
           </CardContent>
@@ -391,23 +398,20 @@ function ItemTypeConfigEditPage() {
       {itemType === 'ChangeOrder' && (
         <Card>
           <CardHeader>
-            <CardTitle>Default Workflows by Change Type</CardTitle>
+            <CardTitle>{t('defaultWorkflows')}</CardTitle>
             <CardDescription>
-              Assign default approval workflows for each type of change order.
-              When a change order is created, the corresponding workflow will be
-              automatically started. All change types must have a workflow
-              assigned.
+              {t('defaultWorkflowsDescription')}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             {availableWorkflows.length === 0 ? (
               <div className="p-3 bg-warning-soft border border-warning-border rounded text-warning-fg text-sm">
                 <AlertCircle className="w-4 h-4 inline mr-2" />
-                No workflows available.{' '}
+                {t('noWorkflowsAvailable')}{' '}
                 <Link to="/workflows/new" className="text-warning-fg underline">
-                  Create a workflow
+                  {t('createWorkflow')}
                 </Link>{' '}
-                to assign it to change order types.
+                {t('assignWorkflowSuffix')}
               </div>
             ) : (
               <>
@@ -423,8 +427,11 @@ function ItemTypeConfigEditPage() {
                         }))
                       }
                     >
-                      <SelectTrigger aria-label="Workflow" className="flex-1">
-                        <SelectValue placeholder="Select a workflow..." />
+                      <SelectTrigger
+                        aria-label={t('workflow')}
+                        className="flex-1"
+                      >
+                        <SelectValue placeholder={t('selectWorkflow')} />
                       </SelectTrigger>
                       <SelectContent>
                         {availableWorkflows.map((workflow) => (
@@ -439,7 +446,11 @@ function ItemTypeConfigEditPage() {
                         to="/workflows/$id"
                         params={{ id: lifecyclesByChangeType[changeType] }}
                       >
-                        <Button aria-label="Open" variant="outline" size="sm">
+                        <Button
+                          aria-label={tc('open')}
+                          variant="outline"
+                          size="sm"
+                        >
                           <ExternalLink className="w-4 h-4" />
                         </Button>
                       </Link>
@@ -452,8 +463,7 @@ function ItemTypeConfigEditPage() {
                 ) && (
                   <div className="p-3 bg-danger-soft border border-danger-border rounded text-danger-fg text-sm">
                     <AlertCircle className="w-4 h-4 inline mr-2" />
-                    All change types must have a workflow assigned. Change
-                    orders cannot be created without a workflow.
+                    {t('workflowRequired')}
                   </div>
                 )}
               </>
@@ -469,20 +479,17 @@ function ItemTypeConfigEditPage() {
             {/* Read-only is said in words, not by fading the card: at 70%
                 opacity its description fell to 3.1:1 contrast. */}
             <div className="flex items-center gap-2">
-              <CardTitle>Code Defaults</CardTitle>
-              <Badge variant="secondary">Read-only</Badge>
+              <CardTitle>{t('codeDefaults')}</CardTitle>
+              <Badge variant="secondary">{t('readOnly')}</Badge>
             </div>
-            <CardDescription>
-              Original configuration defined in code. Cannot be modified at
-              runtime.
-            </CardDescription>
+            <CardDescription>{t('codeDefaultsDescription')}</CardDescription>
           </CardHeader>
           <CardContent>
             {/* Focusable, so a keyboard user can scroll it. */}
             <pre
               tabIndex={0}
               role="region"
-              aria-label="Code defaults (JSON)"
+              aria-label={t('codeDefaultsAria')}
               className="text-xs bg-surface-muted p-4 rounded overflow-auto max-h-64 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               {JSON.stringify(codeConfig, null, 2)}

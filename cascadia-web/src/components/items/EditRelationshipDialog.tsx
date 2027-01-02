@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
+import { useTranslation } from 'react-i18next'
 
 import { useState } from 'react'
 import {
   sameUserMetadata,
   userMetadataOf,
 } from '@cascadia/commons/items/relationships/metadata'
+import { editRelationshipDialog_i18n_namespace } from './EditRelationshipDialog.i18n'
 import type {
   Make,
   OptionCondition,
   OptionModel,
 } from '@cascadia/commons/types/variants'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   Dialog,
   DialogContent,
@@ -86,6 +89,8 @@ export function EditRelationshipDialog({
   optionModel,
   onSuccess,
 }: EditRelationshipDialogProps) {
+  const { t } = useTranslation(editRelationshipDialog_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { handleError } = useErrorHandler()
   const invalidate = useInvalidateResources()
   const [quantity, setQuantity] = useState(relationship.quantity ?? '')
@@ -135,7 +140,7 @@ export function EditRelationshipDialog({
       onOpenChange(false)
       onSuccess?.()
     } catch (error) {
-      handleError(error, { title: 'Failed to update relationship' })
+      handleError(error, { title: t('saveFailed') })
     } finally {
       setSaving(false)
     }
@@ -145,7 +150,9 @@ export function EditRelationshipDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>Edit {relationship.relationshipType} Line</DialogTitle>
+          <DialogTitle>
+            {t('title', { type: relationship.relationshipType })}
+          </DialogTitle>
           <DialogDescription>
             {relationship.targetItem.itemNumber}
             {relationship.targetItem.name
@@ -157,7 +164,7 @@ export function EditRelationshipDialog({
         <div className="grid grid-cols-3 gap-3">
           <div>
             <Label htmlFor="edit-rel-quantity">
-              Quantity{isBom ? '' : ' (optional)'}
+              {isBom ? t('quantity') : t('quantityOptional')}
             </Label>
             <Input
               id="edit-rel-quantity"
@@ -172,15 +179,13 @@ export function EditRelationshipDialog({
             />
             {quantityInvalid && (
               <p className="mt-1 text-xs text-danger-fg">
-                {isBom
-                  ? 'A BOM line needs a decimal quantity, e.g. 4 or 2.5'
-                  : 'Quantity must be a decimal, e.g. 4 or 2.5'}
+                {isBom ? t('bomQuantityHelp') : t('quantityHelp')}
               </p>
             )}
           </div>
 
           <div>
-            <Label htmlFor="edit-rel-refdes">Ref Designator</Label>
+            <Label htmlFor="edit-rel-refdes">{t('refDesignator')}</Label>
             <Input
               id="edit-rel-refdes"
               type="text"
@@ -191,7 +196,7 @@ export function EditRelationshipDialog({
           </div>
 
           <div>
-            <Label htmlFor="edit-rel-findnum">Find Number</Label>
+            <Label htmlFor="edit-rel-findnum">{t('findNumber')}</Label>
             <Input
               id="edit-rel-findnum"
               type="number"
@@ -204,13 +209,13 @@ export function EditRelationshipDialog({
 
         {isBom && (relationship.targetItem.makes?.length ?? 0) > 0 && (
           <div>
-            <Label htmlFor="edit-rel-execution">Target execution</Label>
+            <Label htmlFor="edit-rel-execution">{t('targetExecution')}</Label>
             <Select value={targetMakeCode} onValueChange={setTargetMakeCode}>
               <SelectTrigger id="edit-rel-execution">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="__none__">Unspecified</SelectItem>
+                <SelectItem value="__none__">{t('unspecified')}</SelectItem>
                 {relationship.targetItem.makes
                   ?.filter((make) => make.active)
                   .map((make) => (
@@ -222,21 +227,19 @@ export function EditRelationshipDialog({
               </SelectContent>
             </Select>
             <p className="mt-1 text-xs text-fg-muted">
-              Pins this BOM line to an execution of the target revision.
+              {t('targetExecutionHelp')}
             </p>
           </div>
         )}
 
         {relationship.option && (
           <div className="text-sm">
-            <span className="text-fg-muted mr-2">Option condition</span>
+            <span className="text-fg-muted mr-2">{t('optionCondition')}</span>
             <OptionConditionChips
               condition={relationship.option}
               model={optionModel}
             />
-            <p className="mt-1 text-xs text-fg-muted">
-              Change it from the option icon on the line.
-            </p>
+            <p className="mt-1 text-xs text-fg-muted">{t('optionHelp')}</p>
           </div>
         )}
 
@@ -244,7 +247,7 @@ export function EditRelationshipDialog({
           value={metadata}
           onChange={setMetadata}
           disabled={saving}
-          emptyMessage="No custom attributes on this line."
+          emptyMessage={t('emptyAttributes')}
           compact
         />
 
@@ -254,14 +257,14 @@ export function EditRelationshipDialog({
             variant="outline"
             onClick={() => onOpenChange(false)}
           >
-            Cancel
+            {tc('cancel')}
           </Button>
           <Button
             type="button"
             onClick={handleSave}
             disabled={saving || quantityInvalid}
           >
-            {saving ? 'Saving...' : 'Save'}
+            {saving ? tc('saving') : tc('save')}
           </Button>
         </DialogFooter>
       </DialogContent>

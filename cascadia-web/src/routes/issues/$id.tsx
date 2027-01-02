@@ -3,7 +3,9 @@
 
 import { createFileRoute, useNavigate, useRouter } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
+import { issueDetailRoute_i18n_namespace } from './$id.i18n'
 import type { Issue } from '@cascadia/commons/items/types/issue'
 import type { IssueDetailTab } from '@/components/issues/IssueDetail'
 import { ISSUE_DETAIL_TABS, IssueDetail } from '@/components/issues/IssueDetail'
@@ -29,6 +31,7 @@ export const Route = createFileRoute('/issues/$id')({
 })
 
 function IssueDetailPage() {
+  const { t } = useTranslation(issueDetailRoute_i18n_namespace)
   const router = useRouter()
   const navigate = useNavigate()
   const { showSuccess } = useErrorHandler()
@@ -49,8 +52,8 @@ function IssueDetailPage() {
     })
 
     showSuccess(
-      'Issue updated',
-      `${updatedIssue.itemNumber} has been updated successfully`,
+      t('updatedTitle'),
+      t('updatedDescription', { itemNumber: updatedIssue.itemNumber }),
     )
     await invalidate('issues')
   }
@@ -62,7 +65,10 @@ function IssueDetailPage() {
       method: 'DELETE',
     })
 
-    showSuccess('Issue deleted', `${issue.itemNumber} has been deleted`)
+    showSuccess(
+      t('deletedTitle'),
+      t('deletedDescription', { itemNumber: issue.itemNumber }),
+    )
     await invalidate('issues')
     navigate({ to: '/issues' })
   }
@@ -90,7 +96,7 @@ function IssueDetailPage() {
       onDelete={handleDelete}
       onCancel={handleCancel}
       onTransitioned={() => {
-        showSuccess('Issue transitioned', 'The issue state has been updated')
+        showSuccess(t('transitionedTitle'), t('transitionedDescription'))
         void invalidate('lifecycles')
       }}
       activeTab={search.tab}

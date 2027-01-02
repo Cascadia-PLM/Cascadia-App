@@ -12,10 +12,12 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { AlertCircle, History, Plus, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 
 import { ChatInput } from './ChatInput'
 import { ChatMessage } from './ChatMessage'
 import { ChatDialog } from './dialogs/ChatDialog'
+import { chatPanel_i18n_namespace } from './ChatPanel.i18n'
 import type { ConfirmationResponse } from './ConfirmationCard'
 import type { ConfirmationRequest } from './message-parts'
 
@@ -35,9 +37,12 @@ import {
   useInvalidateResources,
 } from '@/query'
 import { cn } from '@/utils'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
+import i18n from '@/i18n/i18n'
 
 /** What a confirmation card is about, for the message that answers it. */
 function describeConfirmation(confirmation: ConfirmationRequest): string {
+  const t = i18n.getFixedT(null, chatPanel_i18n_namespace)
   let name: unknown
   try {
     name = (JSON.parse(confirmation.toolArgs) as { name?: unknown }).name
@@ -45,11 +50,13 @@ function describeConfirmation(confirmation: ConfirmationRequest): string {
     // Arguments that do not parse name nothing; the tool name still does.
   }
   return typeof name === 'string' && name
-    ? `${confirmation.toolName} for "${name}"`
-    : `the ${confirmation.toolName} operation`
+    ? t('subjectNamed', { tool: confirmation.toolName, name })
+    : t('subjectGeneric', { tool: confirmation.toolName })
 }
 
 export function ChatPanel() {
+  const { t } = useTranslation(chatPanel_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const {
     isOpen,
     setIsOpen,
@@ -255,11 +262,11 @@ export function ChatPanel() {
       const subject = describeConfirmation(confirmation)
       void sendMessage(
         approved
-          ? `Approved: go ahead with ${subject}, exactly as previewed.`
-          : `Cancelled: do not go ahead with ${subject}.`,
+          ? t('approvedMessage', { subject })
+          : t('cancelledMessage', { subject }),
       )
     },
-    [sendMessage],
+    [sendMessage, t],
   )
 
   const handleConfirm = useCallback(
@@ -355,9 +362,9 @@ export function ChatPanel() {
       {/* Header - h-12 matches main app header */}
       <div className="flex items-center justify-between border-b border-border-strong px-4 h-12">
         <div className="flex items-center gap-2">
-          <h2 className="font-semibold text-fg">Cascadia Chat</h2>
+          <h2 className="font-semibold text-fg">{t('title')}</h2>
           {isLoading && (
-            <span className="text-xs text-accent-fg">Thinking...</span>
+            <span className="text-xs text-accent-fg">{t('thinking')}</span>
           )}
         </div>
         <div className="flex items-center gap-1">
@@ -366,7 +373,7 @@ export function ChatPanel() {
             size="icon"
             onClick={() => setShowSessions(!showSessions)}
             className="h-8 w-8"
-            aria-label="View history"
+            aria-label={t('viewHistory')}
           >
             <History className="h-4 w-4" />
           </Button>
@@ -375,7 +382,7 @@ export function ChatPanel() {
             size="icon"
             onClick={handleNewSession}
             className="h-8 w-8"
-            aria-label="New conversation"
+            aria-label={t('newConversation')}
           >
             <Plus className="h-4 w-4" />
           </Button>
@@ -384,7 +391,7 @@ export function ChatPanel() {
             size="icon"
             onClick={() => setIsOpen(false)}
             className="h-8 w-8"
-            aria-label="Close"
+            aria-label={tc('close')}
           >
             <X className="h-4 w-4" />
           </Button>
@@ -395,14 +402,16 @@ export function ChatPanel() {
       {showSessions && (
         <div className="absolute inset-0 top-12 z-10 bg-surface flex flex-col">
           <div className="p-4 border-b border-border-strong">
-            <h3 className="font-medium text-fg">Conversation History</h3>
+            <h3 className="font-medium text-fg">{t('conversationHistory')}</h3>
           </div>
           <div className="flex-1 overflow-y-auto">
             {loadingSessions ? (
-              <div className="p-4 text-center text-fg-muted">Loading...</div>
+              <div className="p-4 text-center text-fg-muted">
+                {tc('loadingEllipsis')}
+              </div>
             ) : sessions.length === 0 ? (
               <div className="p-4 text-center text-fg-muted">
-                No conversations yet
+                {t('noConversations')}
               </div>
             ) : (
               <div className="divide-y divide-border">
@@ -418,14 +427,14 @@ export function ChatPanel() {
                   >
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-medium text-fg truncate">
-                        {session.title || 'New conversation'}
+                        {session.title || t('newConversation')}
                       </p>
                       <p className="text-xs text-fg-muted">
                         {new Date(session.updatedAt).toLocaleDateString()}
                       </p>
                     </div>
                     <Button
-                      aria-label="Remove"
+                      aria-label={tc('remove')}
                       variant="ghost"
                       size="icon"
                       onClick={(e) => {
@@ -447,7 +456,7 @@ export function ChatPanel() {
               className="w-full"
               onClick={() => setShowSessions(false)}
             >
-              Close
+              {tc('close')}
             </Button>
           </div>
         </div>
@@ -456,7 +465,7 @@ export function ChatPanel() {
       {/* Messages */}
       <div
         role="log"
-        aria-label="Conversation"
+        aria-label={t('conversationAria')}
         tabIndex={0}
         className="flex-1 overflow-y-auto px-2 py-4 space-y-4"
       >
@@ -465,10 +474,9 @@ export function ChatPanel() {
             <div className="w-16 h-16 mb-4 rounded-full bg-accent-soft flex items-center justify-center">
               <span className="text-2xl">🤖</span>
             </div>
-            <h3 className="font-medium text-fg">How can I help you?</h3>
+            <h3 className="font-medium text-fg">{t('howCanIHelp')}</h3>
             <p className="mt-1 text-sm text-fg-muted max-w-xs">
-              Ask questions about your PLM data, find items, or get help with
-              workflows.
+              {t('helpDescription')}
             </p>
           </div>
         ) : (
@@ -503,7 +511,7 @@ export function ChatPanel() {
       {error && (
         <div className="mx-2 mb-2 p-3 rounded-lg bg-danger-soft text-danger-fg text-sm flex items-center gap-2">
           <AlertCircle className="h-4 w-4 flex-shrink-0" />
-          <span>{error.message || 'An error occurred'}</span>
+          <span>{error.message || tc('errorOccurred')}</span>
         </div>
       )}
 

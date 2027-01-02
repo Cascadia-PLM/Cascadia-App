@@ -10,12 +10,15 @@ import {
   FileText,
   FlaskConical,
 } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { impactSummaryCards_i18n_namespace } from './ImpactSummaryCards.i18n'
 import type {
   ImpactAnalysisResult,
   ImpactSeverity,
 } from '@cascadia/commons/services/types/impact-analysis'
 import type { ThreadDomain } from '@cascadia/commons/thread/types'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { cn } from '@/utils'
 
 interface ImpactSummaryCardsProps {
@@ -29,14 +32,6 @@ const domainIcons: Record<ThreadDomain, typeof Box> = {
   manufacturing: Factory,
   validation: FlaskConical,
   physical: Box,
-}
-
-const domainLabels: Record<ThreadDomain, string> = {
-  requirements: 'Requirements',
-  engineering: 'Engineering',
-  manufacturing: 'Manufacturing',
-  validation: 'Validation',
-  physical: 'Physical',
 }
 
 const domainColors: Record<ThreadDomain, string> = {
@@ -55,12 +50,20 @@ const severityColors: Record<ImpactSeverity, string> = {
   low: 'bg-accent-soft',
 }
 
-const severityLabels: Record<ImpactSeverity, string> = {
-  critical: 'Critical',
-  high: 'High',
-  medium: 'Medium',
-  low: 'Low',
-}
+const severityLabelKeys = {
+  critical: 'critical',
+  high: 'high',
+  medium: 'medium',
+  low: 'low',
+} as const satisfies Record<ImpactSeverity, keyof I18nResources['common']>
+
+const domainLabelKeys = {
+  requirements: 'requirements',
+  engineering: 'engineeringDomain',
+  manufacturing: 'manufacturing',
+  validation: 'validation',
+  physical: 'physical',
+} as const satisfies Record<ThreadDomain, keyof I18nResources['common']>
 
 /**
  * Summary cards showing impact analysis results by domain and severity.
@@ -69,6 +72,8 @@ export function ImpactSummaryCards({
   result,
   className,
 }: ImpactSummaryCardsProps) {
+  const { t } = useTranslation(impactSummaryCards_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { summary, recommendations } = result
   const domains: Array<ThreadDomain> = [
     'requirements',
@@ -96,7 +101,7 @@ export function ImpactSummaryCards({
         <CardHeader className="pb-2">
           <CardTitle className="text-lg flex items-center gap-2">
             <AlertTriangle className="h-5 w-5 text-warning-fg" />
-            Impact Overview
+            {t('impactOverview')}
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -105,25 +110,25 @@ export function ImpactSummaryCards({
               <div className="text-2xl font-bold text-fg">
                 {summary.totalImpacted}
               </div>
-              <div className="text-xs text-fg-muted">Total Impacted</div>
+              <div className="text-xs text-fg-muted">{t('totalImpacted')}</div>
             </div>
             <div className="text-center p-3 rounded-lg bg-danger-soft">
               <div className="text-2xl font-bold text-danger-fg">
                 {summary.bySeverity.critical}
               </div>
-              <div className="text-xs text-fg-muted">Critical</div>
+              <div className="text-xs text-fg-muted">{tc('critical')}</div>
             </div>
             <div className="text-center p-3 rounded-lg bg-warning-soft">
               <div className="text-2xl font-bold text-warning-fg">
                 {summary.bySeverity.high}
               </div>
-              <div className="text-xs text-fg-muted">High</div>
+              <div className="text-xs text-fg-muted">{tc('high')}</div>
             </div>
             <div className="text-center p-3 rounded-lg bg-accent-soft">
               <div className="text-2xl font-bold text-accent-fg">
                 {summary.crossDesignCount}
               </div>
-              <div className="text-xs text-fg-muted">Cross-Design</div>
+              <div className="text-xs text-fg-muted">{t('crossDesign')}</div>
             </div>
           </div>
 
@@ -131,7 +136,7 @@ export function ImpactSummaryCards({
           {totalSeverity > 0 && (
             <div className="mt-4">
               <div className="text-xs text-fg-muted mb-1">
-                Severity Distribution
+                {t('severityDistribution')}
               </div>
               <div className="h-3 rounded-full overflow-hidden flex bg-surface-muted">
                 {severities.map((severity) => {
@@ -143,7 +148,7 @@ export function ImpactSummaryCards({
                       key={severity}
                       className={cn(severityColors[severity], 'transition-all')}
                       style={{ width: `${width}%` }}
-                      title={`${severityLabels[severity]}: ${count}`}
+                      title={`${tc(severityLabelKeys[severity])}: ${count}`}
                     />
                   )
                 })}
@@ -161,7 +166,7 @@ export function ImpactSummaryCards({
                         )}
                       />
                       <span>
-                        {severityLabels[severity]}: {count}
+                        {tc(severityLabelKeys[severity])}: {count}
                       </span>
                     </div>
                   )
@@ -193,12 +198,12 @@ export function ImpactSummaryCards({
                 <div className="flex items-center gap-2 mb-2">
                   <Icon className="h-4 w-4" />
                   <span className="text-sm font-medium">
-                    {domainLabels[domain]}
+                    {tc(domainLabelKeys[domain])}
                   </span>
                 </div>
                 <div className="text-3xl font-bold">{count}</div>
                 <div className="text-xs opacity-70">
-                  {count === 1 ? 'item impacted' : 'items impacted'}
+                  {t('itemImpacted', { count })}
                 </div>
               </CardContent>
             </Card>
@@ -210,7 +215,9 @@ export function ImpactSummaryCards({
       {recommendations.length > 0 && (
         <Card className="w-full max-w-full overflow-hidden">
           <CardHeader className="pb-2">
-            <CardTitle className="text-lg text-fg">Recommendations</CardTitle>
+            <CardTitle className="text-lg text-fg">
+              {t('recommendations')}
+            </CardTitle>
           </CardHeader>
           <CardContent>
             <ul className="space-y-2">

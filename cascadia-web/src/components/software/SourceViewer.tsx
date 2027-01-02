@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import {
   ChevronDown,
   ChevronRight,
@@ -25,6 +26,7 @@ import { basicSetup } from 'codemirror'
 import { oneDark } from '@codemirror/theme-one-dark'
 import { languageFor } from './language'
 import { SourceDiffDialog } from './SourceDiffDialog'
+import { sourceViewer_i18n_namespace } from './SourceViewer.i18n'
 import type { Extension } from '@codemirror/state'
 import type { SourceDiffTarget } from './SourceDiffDialog'
 import type { SoftwareManifestEntry, SoftwareVersion } from '@/query'
@@ -53,6 +55,7 @@ import {
   useResourceMutation,
 } from '@/query'
 import { cn } from '@/utils'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 // ============================================================================
 // Types
@@ -124,6 +127,12 @@ function formatSize(bytes: number): string {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`
 }
+
+const DIFF_STATUS_VARIANT = {
+  added: 'success',
+  removed: 'destructive',
+  modified: 'default',
+} as const
 
 // ============================================================================
 // CodeMirror editor (read-only or editable)
@@ -204,6 +213,7 @@ function TreeNodeRow({
   dirtyPaths: Set<string>
   onSelect: (path: string) => void
 }) {
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const isDir = node.children.size > 0
   const [open, setOpen] = useState(depth < 2)
 
@@ -262,7 +272,7 @@ function TreeNodeRow({
       {isDirty && (
         <span
           className="ml-auto h-2 w-2 shrink-0 rounded-full bg-warning"
-          title="Unsaved changes"
+          title={tc('unsavedChanges')}
         />
       )}
     </button>
@@ -284,10 +294,12 @@ function VersionPicker({
   isError: boolean
   onPick: (version: SoftwareVersion) => void
 }) {
+  const { t } = useTranslation(sourceViewer_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   if (isLoading) {
     return (
       <p className="py-6 text-center text-sm text-fg-muted">
-        Loading versions...
+        {t('loadingVersions')}
       </p>
     )
   }
@@ -295,7 +307,7 @@ function VersionPicker({
   if (isError) {
     return (
       <p className="py-6 text-center text-sm text-danger-fg">
-        Could not load the other versions of this item.
+        {t('versionsLoadFailed')}
       </p>
     )
   }
@@ -303,7 +315,7 @@ function VersionPicker({
   if (versions.length === 0) {
     return (
       <p className="py-6 text-center text-sm text-fg-muted">
-        No other versions of this item to compare against.
+        {t('noOtherVersions')}
       </p>
     )
   }
@@ -317,10 +329,12 @@ function VersionPicker({
           onClick={() => onPick(v)}
           className="flex w-full items-center justify-between rounded border border-border px-3 py-2 text-left text-sm hover:bg-surface-muted"
         >
-          <span className="font-mono">Rev {v.revision}</span>
+          <span className="font-mono">
+            {tc('revisionWithValue', { revision: v.revision })}
+          </span>
           <span className="text-fg-muted">
             {v.state}
-            {v.isCurrent ? ' · current' : ''}
+            {v.isCurrent ? t('currentSuffix') : ''}
           </span>
         </button>
       ))}
@@ -343,6 +357,8 @@ export function SourceViewer({
   const { handleError, showSuccess } = useErrorHandler()
   const { confirm } = useAlertDialog()
   const invalidate = useInvalidateResources()
+  const { t } = useTranslation(sourceViewer_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
 
   // Which file the user is looking at. Selection is local; the file read
   // below follows it through the cache, so re-opening a file it already
@@ -443,12 +459,12 @@ export function SourceViewer({
       await invalidate('software')
       return true
     } catch (error) {
-      handleError(error, { title: 'Failed to save draft' })
+      handleError(error, { title: t('failedToSaveDraft') })
       return false
     } finally {
       setIsSavingDraft(false)
     }
-  }, [dirtyFiles, itemId, handleError, invalidate])
+  }, [dirtyFiles, itemId, handleError, invalidate, t])
 
   // Auto-save dirty files every 30s (proposal §5.2). Nothing is dirty means
   // no interval at all, so an idle viewer never invalidates anything.
@@ -470,12 +486,12 @@ export function SourceViewer({
       },
       invalidates: ['software'],
       onSuccess: (_result, message) => {
-        showSuccess('Changes committed', message)
+        showSuccess(t('changesCommitted'), message)
         setCommitDialogOpen(false)
         setCommitMessage('')
         onImported?.()
       },
-      onError: (error) => handleError(error, { title: 'Failed to commit' }),
+      onError: (error) => handleError(error, { title: t('failedToCommit') }),
     })
 
   const isCommitting = isSavingDraft || isCommitPending
@@ -499,16 +515,15 @@ export function SourceViewer({
     invalidates: ['software'],
     onSuccess: () => setDirtyFiles(new Map()),
     onError: (error) =>
-      handleError(error, { title: 'Failed to discard draft' }),
+      handleError(error, { title: t('failedToDiscardDraft') }),
   })
 
   const handleDiscard = useCallback(() => {
     confirm({
-      title: 'Discard draft',
-      description:
-        'Throw away all uncommitted changes and return to the last committed tree?',
-      actionLabel: 'Discard',
-      cancelLabel: 'Keep editing',
+      title: t('discardDraft'),
+      description: t('discardDraftDescription'),
+      actionLabel: tc('discard'),
+      cancelLabel: t('keepEditing'),
       variant: 'destructive',
       onConfirm: () => {
         // Drop the selection before the write: a file that exists only in the
@@ -518,7 +533,7 @@ export function SourceViewer({
         discardDraft()
       },
     })
-  }, [confirm, discardDraft])
+  }, [confirm, discardDraft, t])
 
   const { mutate: createFile } = useResourceMutation<string, Error, string>({
     mutationFn: async (path) => {
@@ -541,7 +556,7 @@ export function SourceViewer({
       // and a read of anything else 404s.
       setSelectedPath(storedPath)
     },
-    onError: (error) => handleError(error, { title: 'Failed to create file' }),
+    onError: (error) => handleError(error, { title: t('failedToCreateFile') }),
   })
 
   const handleCreateFile = useCallback(() => {
@@ -575,7 +590,7 @@ export function SourceViewer({
       // becomes 'src/b.c' there, and only that spelling reads back.
       setSelectedPath(storedPath)
     },
-    onError: (error) => handleError(error, { title: 'Failed to rename file' }),
+    onError: (error) => handleError(error, { title: t('failedToRenameFile') }),
   })
 
   const handleRename = useCallback(() => {
@@ -593,17 +608,17 @@ export function SourceViewer({
       )
     },
     invalidates: ['software'],
-    onError: (error) => handleError(error, { title: 'Failed to delete file' }),
+    onError: (error) => handleError(error, { title: tc('failedToDeleteFile') }),
   })
 
   const handleDeleteFile = useCallback(() => {
     if (selectedPath === null) return
     const path = selectedPath
     confirm({
-      title: 'Delete file',
-      description: `Delete ${path} from the draft tree?`,
-      actionLabel: 'Delete',
-      cancelLabel: 'Cancel',
+      title: tc('deleteFile'),
+      description: t('deleteFileDescription', { path }),
+      actionLabel: tc('delete'),
+      cancelLabel: tc('cancel'),
       variant: 'destructive',
       onConfirm: () => {
         setDirtyFiles((prev) => {
@@ -615,7 +630,7 @@ export function SourceViewer({
         deleteFile(path)
       },
     })
-  }, [selectedPath, confirm, deleteFile])
+  }, [selectedPath, confirm, deleteFile, t, tc])
 
   // --------------------------------------------------------------------------
   // Import (zip / files)
@@ -632,19 +647,19 @@ export function SourceViewer({
           body: formData,
         })
         if (!response.ok) {
-          throw await apiErrorFromResponse(response, 'Import failed')
+          throw await apiErrorFromResponse(response, t('importFailed'))
         }
-        showSuccess('Source imported', successMessage)
+        showSuccess(t('sourceImported'), successMessage)
         setSelectedPath(null)
         await invalidate('software')
         onImported?.()
       } catch (error) {
-        handleError(error, { title: 'Failed to import source' })
+        handleError(error, { title: t('failedToImportSource') })
       } finally {
         setIsImporting(false)
       }
     },
-    [itemId, showSuccess, handleError, invalidate, onImported],
+    [itemId, showSuccess, handleError, invalidate, onImported, t],
   )
 
   const handleZipSelected = useCallback(
@@ -656,9 +671,9 @@ export function SourceViewer({
       formData.append('files', file, file.name)
       // A zip import replaces the whole tree - it IS the tree
       formData.append('replace', 'true')
-      await uploadFormData(formData, `Imported ${file.name}`)
+      await uploadFormData(formData, t('importedFile', { name: file.name }))
     },
-    [uploadFormData],
+    [uploadFormData, t],
   )
 
   const handleFilesSelected = useCallback(
@@ -675,15 +690,22 @@ export function SourceViewer({
       e.target.value = ''
       await uploadFormData(
         formData,
-        `Imported ${files.length} file${files.length === 1 ? '' : 's'}`,
+        t('importedFiles', { count: files.length }),
       )
     },
-    [uploadFormData],
+    [uploadFormData, t],
   )
 
   // --------------------------------------------------------------------------
   // Render
   // --------------------------------------------------------------------------
+
+  let saveDraftLabel: string = t('draftSaved')
+  if (isSavingDraft) saveDraftLabel = tc('saving')
+  else if (dirtyCount > 0) {
+    saveDraftLabel = t('saveDraftCount', { count: dirtyCount })
+  }
+  const selectedFileHint = canEdit ? t('selectFileEdit') : t('selectFileView')
 
   const importButtons = canImport && !hasDraft && (
     <>
@@ -708,7 +730,7 @@ export function SourceViewer({
         onClick={() => zipInputRef.current?.click()}
       >
         <FileArchive className="mr-2 h-4 w-4" />
-        {isImporting ? 'Importing...' : 'Import zip'}
+        {isImporting ? tc('importing') : tc('importZip')}
       </Button>
       <Button
         variant="outline"
@@ -717,7 +739,7 @@ export function SourceViewer({
         onClick={() => filesInputRef.current?.click()}
       >
         <Upload className="mr-2 h-4 w-4" />
-        Add files
+        {tc('addFiles')}
       </Button>
     </>
   )
@@ -737,7 +759,7 @@ export function SourceViewer({
         onClick={() => setNewFileDialogOpen(true)}
       >
         <FilePlus className="mr-2 h-4 w-4" />
-        New file
+        {tc('newFile')}
       </Button>
       {(dirtyCount > 0 || hasDraft) && (
         <>
@@ -747,20 +769,16 @@ export function SourceViewer({
             disabled={isSavingDraft || dirtyCount === 0}
             onClick={() => void saveDraft()}
           >
-            {isSavingDraft
-              ? 'Saving...'
-              : dirtyCount > 0
-                ? `Save draft (${dirtyCount})`
-                : 'Draft saved'}
+            {saveDraftLabel}
           </Button>
           <Button size="sm" onClick={() => setCommitDialogOpen(true)}>
             <GitCommitHorizontal className="mr-2 h-4 w-4" />
-            Commit
+            {tc('commit')}
           </Button>
           {hasDraft && (
             <Button variant="outline" size="sm" onClick={handleDiscard}>
               <Undo2 className="mr-2 h-4 w-4" />
-              Discard
+              {tc('discard')}
             </Button>
           )}
         </>
@@ -772,7 +790,7 @@ export function SourceViewer({
     return (
       <Card>
         <CardContent className="py-12 text-center text-sm text-fg-muted">
-          Loading source tree...
+          {t('loadingSourceTree')}
         </CardContent>
       </Card>
     )
@@ -784,15 +802,13 @@ export function SourceViewer({
     return (
       <Card>
         <CardContent className="flex flex-col items-center gap-4 py-12">
-          <p className="text-sm text-danger-fg">
-            Could not load the source tree for this item.
-          </p>
+          <p className="text-sm text-danger-fg">{t('sourceTreeLoadFailed')}</p>
           <Button
             variant="outline"
             size="sm"
             onClick={() => void refetchTree()}
           >
-            Retry
+            {tc('retry')}
           </Button>
         </CardContent>
       </Card>
@@ -806,9 +822,7 @@ export function SourceViewer({
       <Card>
         <CardContent className="flex flex-col items-center gap-4 py-12">
           <p className="text-sm text-fg-muted">
-            {canImport
-              ? 'No source tree yet. Import a zip archive or individual files to get started.'
-              : 'No source tree yet.'}
+            {canImport ? t('noSourceTreeImport') : t('noSourceTree')}
           </p>
           <div className="flex gap-2">
             {importButtons}
@@ -825,12 +839,12 @@ export function SourceViewer({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-3">
           <p className="text-sm text-fg-muted">
-            {tree.fileCount} {tree.fileCount === 1 ? 'file' : 'files'} ·{' '}
+            {tc('fileCount', { count: tree.fileCount })} ·{' '}
             {formatSize(tree.totalSize)}
           </p>
           {hasDraft && (
             <Badge variant="warning" className="text-xs">
-              Draft — uncommitted changes
+              {t('draftUncommitted')}
             </Badge>
           )}
         </div>
@@ -842,7 +856,7 @@ export function SourceViewer({
             onClick={() => setCompareOpen(true)}
           >
             <FileDiff className="mr-2 h-4 w-4" />
-            Compare
+            {tc('compare')}
           </Button>
           {importButtons}
           {editButtons}
@@ -872,7 +886,7 @@ export function SourceViewer({
           <CardContent className="p-0">
             {selectedPath === null ? (
               <div className="py-12 text-center text-sm text-fg-muted">
-                Select a file to view {canEdit ? 'or edit ' : ''}its contents
+                {selectedFileHint}
               </div>
             ) : (
               <div>
@@ -887,7 +901,7 @@ export function SourceViewer({
                     {canEdit && (
                       <>
                         <Button
-                          aria-label="Rename"
+                          aria-label={tc('rename')}
                           variant="ghost"
                           size="sm"
                           onClick={() => {
@@ -898,7 +912,7 @@ export function SourceViewer({
                           <Pencil className="h-3.5 w-3.5" />
                         </Button>
                         <Button
-                          aria-label="Delete"
+                          aria-label={tc('delete')}
                           variant="ghost"
                           size="sm"
                           onClick={handleDeleteFile}
@@ -916,16 +930,17 @@ export function SourceViewer({
                 </div>
                 {isLoadingFile ? (
                   <div className="py-12 text-center text-sm text-fg-muted">
-                    Loading file...
+                    {t('loadingFile')}
                   </div>
                 ) : fileFailed ? (
                   <div className="py-12 text-center text-sm text-danger-fg">
-                    Could not load this file.
+                    {t('fileLoadFailed')}
                   </div>
                 ) : fileContent?.isBinary ? (
                   <div className="py-12 text-center text-sm text-fg-muted">
-                    Binary file ({formatSize(fileContent.size)}) - preview not
-                    available
+                    {t('binaryPreviewUnavailable', {
+                      size: formatSize(fileContent.size),
+                    })}
                   </div>
                 ) : fileContent ? (
                   <CodeEditor
@@ -947,12 +962,12 @@ export function SourceViewer({
       <Dialog open={commitDialogOpen} onOpenChange={setCommitDialogOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Commit source changes</DialogTitle>
+            <DialogTitle>{t('commitSourceChanges')}</DialogTitle>
           </DialogHeader>
           <Textarea
             value={commitMessage}
             onChange={(e) => setCommitMessage(e.target.value)}
-            placeholder="Describe the change (required)..."
+            placeholder={t('commitMessagePlaceholder')}
             rows={3}
           />
           <DialogFooter>
@@ -961,13 +976,13 @@ export function SourceViewer({
               onClick={() => setCommitDialogOpen(false)}
               disabled={isCommitting}
             >
-              Cancel
+              {tc('cancel')}
             </Button>
             <Button
               onClick={handleCommit}
               disabled={isCommitting || !commitMessage.trim()}
             >
-              {isCommitting ? 'Committing...' : 'Commit'}
+              {isCommitting ? t('committing') : tc('commit')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -977,7 +992,7 @@ export function SourceViewer({
       <Dialog open={newFileDialogOpen} onOpenChange={setNewFileDialogOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>New file</DialogTitle>
+            <DialogTitle>{tc('newFile')}</DialogTitle>
           </DialogHeader>
           <Input
             value={newFilePath}
@@ -990,10 +1005,10 @@ export function SourceViewer({
               variant="outline"
               onClick={() => setNewFileDialogOpen(false)}
             >
-              Cancel
+              {tc('cancel')}
             </Button>
             <Button onClick={handleCreateFile} disabled={!newFilePath.trim()}>
-              Create
+              {tc('create')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1003,7 +1018,9 @@ export function SourceViewer({
       <Dialog open={renameDialogOpen} onOpenChange={setRenameDialogOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Rename {selectedPath}</DialogTitle>
+            <DialogTitle>
+              {t('renameFileTitle', { path: selectedPath ?? '' })}
+            </DialogTitle>
           </DialogHeader>
           <Input
             value={renameTo}
@@ -1015,10 +1032,10 @@ export function SourceViewer({
               variant="outline"
               onClick={() => setRenameDialogOpen(false)}
             >
-              Cancel
+              {tc('cancel')}
             </Button>
             <Button onClick={handleRename} disabled={!renameTo.trim()}>
-              Rename
+              {tc('rename')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1036,7 +1053,7 @@ export function SourceViewer({
       >
         <DialogContent className="max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Compare revisions</DialogTitle>
+            <DialogTitle>{tc('compareRevisions')}</DialogTitle>
           </DialogHeader>
           {!compareFrom ? (
             <VersionPicker
@@ -1047,16 +1064,17 @@ export function SourceViewer({
             />
           ) : diffFailed ? (
             <p className="py-6 text-center text-sm text-danger-fg">
-              Could not compare against Rev {compareFrom.revision}.
+              {t('compareFailed', { revision: compareFrom.revision })}
             </p>
           ) : !compareChanges ? (
             <p className="py-6 text-center text-sm text-fg-muted">
-              Computing diff...
+              {t('computingDiff')}
             </p>
           ) : compareChanges.length === 0 ? (
             <p className="py-6 text-center text-sm text-fg-muted">
-              No source differences between Rev {compareFrom.revision} and this
-              version.
+              {t('noSourceDifferences', {
+                revision: compareFrom.revision,
+              })}
             </p>
           ) : (
             <div className="max-h-[50vh] space-y-1 overflow-auto">
@@ -1070,23 +1088,19 @@ export function SourceViewer({
                       path: change.path,
                       oldHash: change.oldHash ?? null,
                       newHash: change.newHash ?? null,
-                      oldLabel: `Rev ${compareFrom.revision}`,
-                      newLabel: 'This version',
+                      oldLabel: tc('revisionWithValue', {
+                        revision: compareFrom.revision,
+                      }),
+                      newLabel: tc('thisVersion'),
                     })
                   }
                   className="flex w-full items-center gap-2 rounded px-3 py-1.5 text-left text-sm hover:bg-surface-muted"
                 >
                   <Badge
-                    variant={
-                      change.status === 'added'
-                        ? 'success'
-                        : change.status === 'removed'
-                          ? 'destructive'
-                          : 'default'
-                    }
+                    variant={DIFF_STATUS_VARIANT[change.status]}
                     className="w-20 justify-center text-xs"
                   >
-                    {change.status}
+                    {tc(change.status)}
                   </Badge>
                   <span className="truncate font-mono">{change.path}</span>
                 </button>

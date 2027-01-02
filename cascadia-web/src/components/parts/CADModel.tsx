@@ -8,9 +8,11 @@ import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { useThree } from '@react-three/fiber'
+import { cadModel_i18n_namespace } from './CADModel.i18n'
 import { MATERIAL_PRESETS } from './CADViewerTypes'
 import type { MaterialPreset, RenderMode } from './CADViewerTypes'
 import type { ThreeEvent } from '@react-three/fiber'
+import { i18n } from '@/i18n'
 
 /**
  * The geometry half of the CAD viewer: loading a file, dressing it in the
@@ -422,7 +424,9 @@ export function CADModel({
 
             const firstMesh = meshes[0]
             if (!firstMesh) {
-              throw new Error('No geometry found in OBJ file')
+              throw new Error(
+                i18n.getFixedT(null, cadModel_i18n_namespace)('noGeometry'),
+              )
             }
 
             loadedGeometry = firstMesh

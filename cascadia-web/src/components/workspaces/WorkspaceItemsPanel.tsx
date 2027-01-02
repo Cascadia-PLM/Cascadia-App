@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
+import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { GitBranch, Loader2, X } from 'lucide-react'
+import { workspaceItemsPanel_i18n_namespace } from './WorkspaceItemsPanel.i18n'
 import type { WorkspaceItem } from '@/query'
 import {
   Badge,
@@ -21,6 +23,8 @@ import { ItemLink } from '@/components/items/ItemLink'
 import { useAlertDialog } from '@/hooks/useAlertDialog'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
 import { useInvalidateResources, workspaceItemsQuery } from '@/query'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
+import { getItemTypeLabel } from '@/items/item-type-ui'
 
 interface WorkspaceItemsPanelProps {
   workspaceId: string
@@ -40,6 +44,8 @@ export function WorkspaceItemsPanel({
   workspaceId,
   readOnly = false,
 }: WorkspaceItemsPanelProps) {
+  const { t } = useTranslation(workspaceItemsPanel_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { confirm } = useAlertDialog()
   const { handleError, showSuccess } = useErrorHandler()
   const invalidate = useInvalidateResources()
@@ -48,16 +54,19 @@ export function WorkspaceItemsPanel({
   )
 
   const removeItem = async (item: WorkspaceItem) => {
-    const label = item.itemNumber ?? 'Item'
+    const label = item.itemNumber ?? tc('item')
     try {
       await apiFetch(
         `/api/v1/workspaces/${workspaceId}/items/${item.itemMasterId}`,
         { method: 'DELETE' },
       )
-      showSuccess('Item removed', `${label} removed from workspace`)
+      showSuccess(
+        t('itemRemovedTitle'),
+        t('itemRemovedDescription', { item: label }),
+      )
       await invalidate('workspaces')
     } catch (error) {
-      handleError(error, { title: 'Failed to remove item' })
+      handleError(error, { title: t('removeFailed') })
     }
   }
 
@@ -65,21 +74,21 @@ export function WorkspaceItemsPanel({
   // a modified item discards the workspace's edits. Both deserve a warning —
   // undoing an untouched checkout does not.
   const handleRemove = (item: WorkspaceItem) => {
-    const label = item.itemNumber ?? 'this item'
+    const label = item.itemNumber ?? tc('thisItem')
     if (item.otherDesign) {
       confirm({
-        title: 'Remove Item of Another Design',
-        description: `Remove "${label}" from this workspace? It belongs to another design and stays there as it is. Any changes made to it on this workspace are discarded.`,
-        actionLabel: 'Remove',
-        cancelLabel: 'Cancel',
+        title: t('removeOtherDesignTitle'),
+        description: t('removeOtherDesignDescription', { item: label }),
+        actionLabel: tc('remove'),
+        cancelLabel: tc('cancel'),
         onConfirm: () => removeItem(item),
       })
     } else if (item.changeType === 'added') {
       confirm({
-        title: 'Delete Draft Item',
-        description: `"${label}" was created on this workspace and exists nowhere else. Removing it permanently deletes the draft.\n\nThis action cannot be undone.`,
-        actionLabel: 'Delete Draft',
-        cancelLabel: 'Cancel',
+        title: t('deleteDraftTitle'),
+        description: t('deleteDraftDescription', { item: label }),
+        actionLabel: t('deleteDraftAction'),
+        cancelLabel: tc('cancel'),
         variant: 'destructive',
         onConfirm: () => removeItem(item),
       })
@@ -88,16 +97,23 @@ export function WorkspaceItemsPanel({
       item.changeType === 'deleted'
     ) {
       confirm({
-        title: 'Discard Workspace Changes',
-        description: `Remove "${label}" from this workspace? The changes made on this workspace are discarded and the item reverts to its released version.\n\nThis action cannot be undone.`,
-        actionLabel: 'Discard Changes',
-        cancelLabel: 'Cancel',
+        title: t('discardChangesTitle'),
+        description: t('discardChangesDescription', { item: label }),
+        actionLabel: t('discardChangesAction'),
+        cancelLabel: tc('cancel'),
         variant: 'destructive',
         onConfirm: () => removeItem(item),
       })
     } else {
       void removeItem(item)
     }
+  }
+
+  const changeTypeLabel = (changeType: string | null | undefined): string => {
+    if (changeType === 'added') return tc('added')
+    if (changeType === 'modified') return tc('modified')
+    if (changeType === 'deleted') return tc('deleted')
+    return changeType ?? ''
   }
 
   // Get count statistics
@@ -123,17 +139,27 @@ export function WorkspaceItemsPanel({
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-4">
-          <h2 className="text-lg font-semibold text-fg">Workspace Items</h2>
+          <h2 className="text-lg font-semibold text-fg">
+            {tc('workspaceItems')}
+          </h2>
           <div className="flex items-center gap-2">
-            <Badge variant="outline">{totalItems} total</Badge>
+            <Badge variant="outline">
+              {t('totalCount', { count: totalItems })}
+            </Badge>
             {addedCount > 0 && (
-              <Badge variant="success">{addedCount} added</Badge>
+              <Badge variant="success">
+                {t('addedCount', { count: addedCount })}
+              </Badge>
             )}
             {modifiedCount > 0 && (
-              <Badge variant="default">{modifiedCount} modified</Badge>
+              <Badge variant="default">
+                {t('modifiedCount', { count: modifiedCount })}
+              </Badge>
             )}
             {deletedCount > 0 && (
-              <Badge variant="destructive">{deletedCount} deleted</Badge>
+              <Badge variant="destructive">
+                {t('deletedCount', { count: deletedCount })}
+              </Badge>
             )}
           </div>
         </div>
@@ -144,23 +170,25 @@ export function WorkspaceItemsPanel({
           {items.length === 0 ? (
             <div className="text-center py-8 border rounded-lg">
               <GitBranch className="h-12 w-12 mx-auto mb-4 opacity-50 text-fg-subtle" />
-              <p className="text-fg-muted">No items in this workspace yet</p>
+              <p className="text-fg-muted">{t('noItemsTitle')}</p>
               <p className="text-sm text-fg-subtle mt-2">
-                Check out items to this workspace to start working on them
+                {t('noItemsDescription')}
               </p>
             </div>
           ) : (
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Item Number</TableHead>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Type</TableHead>
-                  <TableHead>Change Type</TableHead>
-                  <TableHead>State</TableHead>
-                  <TableHead>Rev</TableHead>
+                  <TableHead>{tc('itemNumber')}</TableHead>
+                  <TableHead>{tc('name')}</TableHead>
+                  <TableHead>{tc('type')}</TableHead>
+                  <TableHead>{tc('changeType')}</TableHead>
+                  <TableHead>{tc('lifecycleState')}</TableHead>
+                  <TableHead>{tc('revision')}</TableHead>
                   {!readOnly && (
-                    <TableHead className="text-right">Actions</TableHead>
+                    <TableHead className="text-right">
+                      {tc('actions')}
+                    </TableHead>
                   )}
                 </TableRow>
               </TableHeader>
@@ -190,16 +218,18 @@ export function WorkspaceItemsPanel({
                       {item.itemName || '-'}
                     </TableCell>
                     <TableCell>
-                      <Badge variant="secondary">{item.itemType ?? '-'}</Badge>
+                      <Badge variant="secondary">
+                        {item.itemType ? getItemTypeLabel(item.itemType) : '-'}
+                      </Badge>
                     </TableCell>
                     <TableCell>
                       {item.changeType ? (
                         <Badge variant={changeTypeColor[item.changeType]}>
-                          {item.changeType}
+                          {changeTypeLabel(item.changeType)}
                         </Badge>
                       ) : (
                         <span className="text-sm text-fg-subtle">
-                          checked out
+                          {tc('checkedOut')}
                         </span>
                       )}
                     </TableCell>
@@ -218,7 +248,7 @@ export function WorkspaceItemsPanel({
                             size="sm"
                             variant="ghost"
                             onClick={() => handleRemove(item)}
-                            title="Remove from workspace"
+                            title={t('removeFromWorkspace')}
                           >
                             <X className="h-4 w-4 text-danger-fg" />
                           </Button>

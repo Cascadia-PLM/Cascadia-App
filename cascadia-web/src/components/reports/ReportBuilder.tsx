@@ -3,14 +3,18 @@
 
 import { useState } from 'react'
 import { useForm } from '@tanstack/react-form'
+import { useTranslation } from 'react-i18next'
 import { ChevronDown, ChevronUp, Plus, Trash2 } from 'lucide-react'
 import {
   filterOperators,
   formatTypes,
   reportSchema,
 } from '@cascadia/commons/reports/types'
+import { reportBuilder_i18n_namespace } from './ReportBuilder.i18n'
 import type {
   FieldDefinition,
+  FilterOperator,
+  FormatType,
   ReportColumn,
   ReportCreateInput,
   ReportFilter,
@@ -29,6 +33,7 @@ import {
   SelectValue,
   Textarea,
 } from '@/components/ui'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 interface ReportBuilderProps {
   initialData?: Partial<ReportCreateInput>
@@ -39,71 +44,173 @@ interface ReportBuilderProps {
 
 // Available item types
 const itemTypes = [
-  { value: 'Part', label: 'Part' },
-  { value: 'Document', label: 'Document' },
-  { value: 'ChangeOrder', label: 'Change Order' },
-  { value: 'Requirement', label: 'Requirement' },
-  { value: 'Task', label: 'Task' },
-  { value: 'TestPlan', label: 'Test Plan' },
-  { value: 'TestCase', label: 'Test Case' },
-  { value: 'Issue', label: 'Issue' },
-]
+  { value: 'Part', label: 'itemTypePart' },
+  { value: 'Document', label: 'itemTypeDocument' },
+  { value: 'ChangeOrder', label: 'itemTypeChangeOrder' },
+  { value: 'Requirement', label: 'itemTypeRequirement' },
+  { value: 'Task', label: 'itemTypeTask' },
+  { value: 'TestPlan', label: 'itemTypeTestPlan' },
+  { value: 'TestCase', label: 'itemTypeTestCase' },
+  { value: 'Issue', label: 'itemTypeIssue' },
+] as const satisfies ReadonlyArray<{
+  value: string
+  label: keyof I18nResources['reports.reportBuilder']
+}>
 
 // Operator labels for display
-const operatorLabels: Record<string, string> = {
-  eq: 'Equals',
-  ne: 'Not Equals',
-  gt: 'Greater Than',
-  lt: 'Less Than',
-  gte: 'Greater Than or Equal',
-  lte: 'Less Than or Equal',
-  like: 'Contains',
-  not_like: 'Does Not Contain',
-  in: 'In List',
-  not_in: 'Not In List',
-  is_null: 'Is Empty',
-  is_not_null: 'Is Not Empty',
-  starts_with: 'Starts With',
-  ends_with: 'Ends With',
-  between: 'Between',
+type OperatorLabelKey =
+  | 'equals'
+  | 'notEquals'
+  | 'greaterThan'
+  | 'lessThan'
+  | 'greaterThanOrEqual'
+  | 'lessThanOrEqual'
+  | 'contains'
+  | 'doesNotContain'
+  | 'inList'
+  | 'notInList'
+  | 'isEmpty'
+  | 'isNotEmpty'
+  | 'startsWith'
+  | 'endsWith'
+  | 'between'
+
+const operatorLabels: Record<FilterOperator, OperatorLabelKey> = {
+  eq: 'equals',
+  ne: 'notEquals',
+  gt: 'greaterThan',
+  lt: 'lessThan',
+  gte: 'greaterThanOrEqual',
+  lte: 'lessThanOrEqual',
+  like: 'contains',
+  not_like: 'doesNotContain',
+  in: 'inList',
+  not_in: 'notInList',
+  is_null: 'isEmpty',
+  is_not_null: 'isNotEmpty',
+  starts_with: 'startsWith',
+  ends_with: 'endsWith',
+  between: 'between',
 }
 
+const formatLabels: Record<
+  FormatType,
+  keyof I18nResources['reports.reportBuilder']
+> = {
+  text: 'formatText',
+  number: 'formatNumber',
+  currency: 'formatCurrency',
+  date: 'formatDate',
+  datetime: 'formatDatetime',
+  boolean: 'formatBoolean',
+  email: 'formatEmail',
+  url: 'formatUrl',
+  percentage: 'formatPercentage',
+}
+
+type BuilderFieldCommonLabelKey =
+  | 'itemNumber'
+  | 'revision'
+  | 'name'
+  | 'lifecycleState'
+  | 'description'
+  | 'type'
+  | 'fileName'
+  | 'fileSize'
+  | 'mimeType'
+  | 'changeType'
+  | 'priority'
+  | 'reasonForChange'
+  | 'riskLevel'
+  | 'status'
+  | 'category'
+  | 'dueDate'
+  | 'estimatedHours'
+  | 'actualHours'
+
+type BuilderFieldLocalLabelKey =
+  | 'fieldCreatedAt'
+  | 'fieldModifiedAt'
+  | 'fieldMaterial'
+  | 'fieldWeight'
+  | 'fieldCost'
+  | 'fieldLeadTimeDays'
+
+type BuilderField = Omit<FieldDefinition, 'label'> &
+  (
+    | {
+        label: BuilderFieldCommonLabelKey
+        labelIsCommon: true
+      }
+    | {
+        label: BuilderFieldLocalLabelKey
+        labelIsCommon?: false
+      }
+  )
+
 // Get available fields based on item type
-function getAvailableFields(itemType: string): Array<FieldDefinition> {
-  const baseFields: Array<FieldDefinition> = [
-    { path: 'itemNumber', label: 'Item Number', type: 'string' },
-    { path: 'revision', label: 'Revision', type: 'string' },
-    { path: 'name', label: 'Name', type: 'string' },
-    { path: 'state', label: 'State', type: 'string' },
-    { path: 'createdAt', label: 'Created At', type: 'datetime' },
-    { path: 'modifiedAt', label: 'Modified At', type: 'datetime' },
+function getAvailableFields(itemType: string): Array<BuilderField> {
+  const baseFields: Array<BuilderField> = [
+    {
+      path: 'itemNumber',
+      label: 'itemNumber',
+      labelIsCommon: true,
+      type: 'string',
+    },
+    {
+      path: 'revision',
+      label: 'revision',
+      labelIsCommon: true,
+      type: 'string',
+    },
+    { path: 'name', label: 'name', labelIsCommon: true, type: 'string' },
+    {
+      path: 'state',
+      label: 'lifecycleState',
+      labelIsCommon: true,
+      type: 'string',
+    },
+    { path: 'createdAt', label: 'fieldCreatedAt', type: 'datetime' },
+    { path: 'modifiedAt', label: 'fieldModifiedAt', type: 'datetime' },
   ]
 
-  const typeSpecificFields: Record<string, Array<FieldDefinition>> = {
+  const typeSpecificFields: Record<string, Array<BuilderField>> = {
     Part: [
       {
         path: 'parts.description',
-        label: 'Description',
+        label: 'description',
+        labelIsCommon: true,
         type: 'string',
         table: 'parts',
       },
       {
         path: 'parts.partType',
-        label: 'Type',
+        label: 'type',
+        labelIsCommon: true,
         type: 'string',
         table: 'parts',
       },
       {
         path: 'parts.material',
-        label: 'Material',
+        label: 'fieldMaterial',
         type: 'string',
         table: 'parts',
       },
-      { path: 'parts.weight', label: 'Weight', type: 'number', table: 'parts' },
-      { path: 'parts.cost', label: 'Cost', type: 'number', table: 'parts' },
+      {
+        path: 'parts.weight',
+        label: 'fieldWeight',
+        type: 'number',
+        table: 'parts',
+      },
+      {
+        path: 'parts.cost',
+        label: 'fieldCost',
+        type: 'number',
+        table: 'parts',
+      },
       {
         path: 'parts.leadTimeDays',
-        label: 'Lead Time (Days)',
+        label: 'fieldLeadTimeDays',
         type: 'number',
         table: 'parts',
       },
@@ -111,25 +218,29 @@ function getAvailableFields(itemType: string): Array<FieldDefinition> {
     Document: [
       {
         path: 'documents.description',
-        label: 'Description',
+        label: 'description',
+        labelIsCommon: true,
         type: 'string',
         table: 'documents',
       },
       {
         path: 'documents.fileName',
-        label: 'File Name',
+        label: 'fileName',
+        labelIsCommon: true,
         type: 'string',
         table: 'documents',
       },
       {
         path: 'documents.fileSize',
-        label: 'File Size',
+        label: 'fileSize',
+        labelIsCommon: true,
         type: 'number',
         table: 'documents',
       },
       {
         path: 'documents.mimeType',
-        label: 'MIME Type',
+        label: 'mimeType',
+        labelIsCommon: true,
         type: 'string',
         table: 'documents',
       },
@@ -137,25 +248,29 @@ function getAvailableFields(itemType: string): Array<FieldDefinition> {
     ChangeOrder: [
       {
         path: 'change_orders.changeType',
-        label: 'Change Type',
+        label: 'changeType',
+        labelIsCommon: true,
         type: 'string',
         table: 'change_orders',
       },
       {
         path: 'change_orders.priority',
-        label: 'Priority',
+        label: 'priority',
+        labelIsCommon: true,
         type: 'string',
         table: 'change_orders',
       },
       {
         path: 'change_orders.reasonForChange',
-        label: 'Reason for Change',
+        label: 'reasonForChange',
+        labelIsCommon: true,
         type: 'string',
         table: 'change_orders',
       },
       {
         path: 'change_orders.riskLevel',
-        label: 'Risk Level',
+        label: 'riskLevel',
+        labelIsCommon: true,
         type: 'string',
         table: 'change_orders',
       },
@@ -163,31 +278,36 @@ function getAvailableFields(itemType: string): Array<FieldDefinition> {
     Requirement: [
       {
         path: 'requirements.description',
-        label: 'Description',
+        label: 'description',
+        labelIsCommon: true,
         type: 'string',
         table: 'requirements',
       },
       {
         path: 'requirements.type',
-        label: 'Type',
+        label: 'type',
+        labelIsCommon: true,
         type: 'string',
         table: 'requirements',
       },
       {
         path: 'requirements.priority',
-        label: 'Priority',
+        label: 'priority',
+        labelIsCommon: true,
         type: 'string',
         table: 'requirements',
       },
       {
         path: 'requirements.status',
-        label: 'Status',
+        label: 'status',
+        labelIsCommon: true,
         type: 'string',
         table: 'requirements',
       },
       {
         path: 'requirements.category',
-        label: 'Category',
+        label: 'category',
+        labelIsCommon: true,
         type: 'string',
         table: 'requirements',
       },
@@ -195,31 +315,36 @@ function getAvailableFields(itemType: string): Array<FieldDefinition> {
     Task: [
       {
         path: 'tasks.description',
-        label: 'Description',
+        label: 'description',
+        labelIsCommon: true,
         type: 'string',
         table: 'tasks',
       },
       {
         path: 'tasks.priority',
-        label: 'Priority',
+        label: 'priority',
+        labelIsCommon: true,
         type: 'string',
         table: 'tasks',
       },
       {
         path: 'tasks.dueDate',
-        label: 'Due Date',
+        label: 'dueDate',
+        labelIsCommon: true,
         type: 'date',
         table: 'tasks',
       },
       {
         path: 'tasks.estimatedHours',
-        label: 'Estimated Hours',
+        label: 'estimatedHours',
+        labelIsCommon: true,
         type: 'number',
         table: 'tasks',
       },
       {
         path: 'tasks.actualHours',
-        label: 'Actual Hours',
+        label: 'actualHours',
+        labelIsCommon: true,
         type: 'number',
         table: 'tasks',
       },
@@ -258,6 +383,8 @@ export function ReportBuilder({
   onCancel,
   isSubmitting,
 }: ReportBuilderProps) {
+  const { t } = useTranslation(reportBuilder_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const [selectedItemType, setSelectedItemType] = useState(
     initialData?.itemType || 'Part',
   )
@@ -267,7 +394,7 @@ export function ReportBuilder({
   const defaultColumns: Array<ReportColumn> = initialData?.columns ?? [
     {
       fieldPath: 'itemNumber',
-      label: 'Item Number',
+      label: tc('itemNumber'),
       displayOrder: 0,
       isVisible: true,
     },
@@ -295,13 +422,15 @@ export function ReportBuilder({
   })
 
   const availableFields = getAvailableFields(selectedItemType)
+  const fieldLabel = (field: BuilderField): string =>
+    field.labelIsCommon ? tc(field.label) : t(field.label)
 
   // Column management
   const addColumn = () => {
     const columns = form.getFieldValue('columns')
     const newColumn: LocalReportColumn = {
       fieldPath: 'itemNumber',
-      label: 'Item Number',
+      label: tc('itemNumber'),
       displayOrder: columns.length,
       isVisible: true,
     }
@@ -351,7 +480,7 @@ export function ReportBuilder({
       updated[index] = {
         ...existing,
         fieldPath: value,
-        label: fieldDef?.label || value,
+        label: fieldDef ? fieldLabel(fieldDef) : value,
       }
     } else {
       updated[index] = { ...existing, [field]: value }
@@ -428,7 +557,7 @@ export function ReportBuilder({
     form.setFieldValue('columns', [
       {
         fieldPath: 'itemNumber',
-        label: 'Item Number',
+        label: tc('itemNumber'),
         displayOrder: 0,
         isVisible: true,
       },
@@ -436,6 +565,10 @@ export function ReportBuilder({
     form.setFieldValue('filters', [] as ReportCreateInput['filters'])
     form.setFieldValue('sorts', [] as ReportCreateInput['sorts'])
   }
+
+  let submitLabel: string = t('createReport')
+  if (initialData?.name) submitLabel = t('updateReport')
+  if (isSubmitting) submitLabel = tc('saving')
 
   return (
     <form
@@ -448,12 +581,12 @@ export function ReportBuilder({
     >
       {/* Report Information Section */}
       <Card className="p-6">
-        <h3 className="text-lg font-semibold mb-4">Report Information</h3>
+        <h3 className="text-lg font-semibold mb-4">{t('reportInformation')}</h3>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <form.Field name="name">
             {(field) => (
               <FormField
-                label="Report Name"
+                label={t('reportName')}
                 required
                 error={field.state.meta.errors[0]}
               >
@@ -462,7 +595,7 @@ export function ReportBuilder({
                   value={field.state.value}
                   onChange={(e) => field.handleChange(e.target.value)}
                   onBlur={field.handleBlur}
-                  placeholder="My Report"
+                  placeholder={t('reportNamePlaceholder')}
                   error={field.state.meta.errors.length > 0}
                 />
               </FormField>
@@ -472,7 +605,7 @@ export function ReportBuilder({
           <form.Field name="itemType">
             {(field) => (
               <FormField
-                label="Item Type"
+                label={tc('itemType')}
                 required
                 error={field.state.meta.errors[0]}
               >
@@ -481,12 +614,12 @@ export function ReportBuilder({
                   onValueChange={handleItemTypeChange}
                 >
                   <SelectTrigger>
-                    <SelectValue placeholder="Select item type" />
+                    <SelectValue placeholder={t('selectItemTypePlaceholder')} />
                   </SelectTrigger>
                   <SelectContent>
                     {availableItemTypes.map((type) => (
                       <SelectItem key={type.value} value={type.value}>
-                        {type.label}
+                        {t(type.label)}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -498,7 +631,7 @@ export function ReportBuilder({
           <form.Field name="description">
             {(field) => (
               <FormField
-                label="Description"
+                label={tc('description')}
                 error={field.state.meta.errors[0]}
                 className="md:col-span-2"
               >
@@ -507,7 +640,7 @@ export function ReportBuilder({
                   value={field.state.value}
                   onChange={(e) => field.handleChange(e.target.value)}
                   onBlur={field.handleBlur}
-                  placeholder="Optional description of this report..."
+                  placeholder={t('descriptionPlaceholder')}
                   rows={3}
                 />
               </FormField>
@@ -516,7 +649,7 @@ export function ReportBuilder({
 
           <form.Field name="isPublic">
             {(field) => (
-              <FormField label="Visibility">
+              <FormField label={tc('visibility')}>
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
@@ -524,7 +657,7 @@ export function ReportBuilder({
                     onChange={(e) => field.handleChange(e.target.checked)}
                     className="w-4 h-4 rounded border-border-strong"
                   />
-                  <span className="text-sm">Make this report public</span>
+                  <span className="text-sm">{t('makePublic')}</span>
                 </label>
               </FormField>
             )}
@@ -535,10 +668,10 @@ export function ReportBuilder({
       {/* Columns Section */}
       <Card className="p-6">
         <div className="flex items-center justify-between mb-4">
-          <h3 className="text-lg font-semibold">Columns</h3>
+          <h3 className="text-lg font-semibold">{tc('columns')}</h3>
           <Button type="button" variant="outline" size="sm" onClick={addColumn}>
             <Plus className="w-4 h-4 mr-1" />
-            Add Column
+            {t('addColumn')}
           </Button>
         </div>
 
@@ -560,7 +693,7 @@ export function ReportBuilder({
                     >
                       <div className="flex flex-col gap-1">
                         <Button
-                          aria-label="Move up"
+                          aria-label={t('moveUp')}
                           type="button"
                           variant="ghost"
                           size="sm"
@@ -571,7 +704,7 @@ export function ReportBuilder({
                           <ChevronUp className="w-4 h-4" />
                         </Button>
                         <Button
-                          aria-label="Move down"
+                          aria-label={t('moveDown')}
                           type="button"
                           variant="ghost"
                           size="sm"
@@ -589,13 +722,13 @@ export function ReportBuilder({
                           updateColumn(index, 'fieldPath', value)
                         }
                       >
-                        <SelectTrigger aria-label="Field" className="w-48">
-                          <SelectValue placeholder="Select field" />
+                        <SelectTrigger aria-label={t('field')} className="w-48">
+                          <SelectValue placeholder={t('selectField')} />
                         </SelectTrigger>
                         <SelectContent>
                           {availableFields.map((f) => (
                             <SelectItem key={f.path} value={f.path}>
-                              {f.label}
+                              {fieldLabel(f)}
                             </SelectItem>
                           ))}
                         </SelectContent>
@@ -606,7 +739,7 @@ export function ReportBuilder({
                         onChange={(e) =>
                           updateColumn(index, 'label', e.target.value)
                         }
-                        placeholder="Column Label"
+                        placeholder={t('columnLabelPlaceholder')}
                         className="flex-1"
                       />
 
@@ -616,20 +749,23 @@ export function ReportBuilder({
                           updateColumn(index, 'formatType', value)
                         }
                       >
-                        <SelectTrigger aria-label="Format" className="w-32">
-                          <SelectValue placeholder="Format" />
+                        <SelectTrigger
+                          aria-label={t('format')}
+                          className="w-32"
+                        >
+                          <SelectValue placeholder={t('format')} />
                         </SelectTrigger>
                         <SelectContent>
                           {formatTypes.map((format) => (
                             <SelectItem key={format} value={format}>
-                              {format.charAt(0).toUpperCase() + format.slice(1)}
+                              {t(formatLabels[format])}
                             </SelectItem>
                           ))}
                         </SelectContent>
                       </Select>
 
                       <Button
-                        aria-label="Delete"
+                        aria-label={tc('delete')}
                         type="button"
                         variant="ghost"
                         size="sm"
@@ -651,10 +787,10 @@ export function ReportBuilder({
       {/* Filters Section */}
       <Card className="p-6">
         <div className="flex items-center justify-between mb-4">
-          <h3 className="text-lg font-semibold">Filters (Optional)</h3>
+          <h3 className="text-lg font-semibold">{t('filtersOptional')}</h3>
           <Button type="button" variant="outline" size="sm" onClick={addFilter}>
             <Plus className="w-4 h-4 mr-1" />
-            Add Filter
+            {t('addFilter')}
           </Button>
         </div>
 
@@ -662,9 +798,7 @@ export function ReportBuilder({
           {(field) => (
             <>
               {field.state.value.length === 0 ? (
-                <p className="text-sm text-fg-muted">
-                  No filters configured. All matching items will be included.
-                </p>
+                <p className="text-sm text-fg-muted">{t('noFilters')}</p>
               ) : (
                 <div className="space-y-3">
                   {field.state.value.map(
@@ -679,13 +813,16 @@ export function ReportBuilder({
                             updateFilter(index, 'fieldPath', value)
                           }
                         >
-                          <SelectTrigger aria-label="Field" className="w-48">
-                            <SelectValue placeholder="Select field" />
+                          <SelectTrigger
+                            aria-label={t('field')}
+                            className="w-48"
+                          >
+                            <SelectValue placeholder={t('selectField')} />
                           </SelectTrigger>
                           <SelectContent>
                             {availableFields.map((f) => (
                               <SelectItem key={f.path} value={f.path}>
-                                {f.label}
+                                {fieldLabel(f)}
                               </SelectItem>
                             ))}
                           </SelectContent>
@@ -697,13 +834,16 @@ export function ReportBuilder({
                             updateFilter(index, 'operator', value)
                           }
                         >
-                          <SelectTrigger aria-label="Operator" className="w-48">
-                            <SelectValue placeholder="Operator" />
+                          <SelectTrigger
+                            aria-label={t('operator')}
+                            className="w-48"
+                          >
+                            <SelectValue placeholder={t('operator')} />
                           </SelectTrigger>
                           <SelectContent>
                             {filterOperators.map((op) => (
                               <SelectItem key={op} value={op}>
-                                {operatorLabels[op]}
+                                {tc(operatorLabels[op])}
                               </SelectItem>
                             ))}
                           </SelectContent>
@@ -717,7 +857,7 @@ export function ReportBuilder({
                             onChange={(e) =>
                               updateFilter(index, 'value', e.target.value)
                             }
-                            placeholder="Value"
+                            placeholder={t('value')}
                             className="flex-1"
                           />
                         )}
@@ -728,13 +868,13 @@ export function ReportBuilder({
                             onChange={(e) =>
                               updateFilter(index, 'value2', e.target.value)
                             }
-                            placeholder="End Value"
+                            placeholder={t('endValue')}
                             className="flex-1"
                           />
                         )}
 
                         <Button
-                          aria-label="Delete"
+                          aria-label={tc('delete')}
                           type="button"
                           variant="ghost"
                           size="sm"
@@ -756,10 +896,10 @@ export function ReportBuilder({
       {/* Sorting Section */}
       <Card className="p-6">
         <div className="flex items-center justify-between mb-4">
-          <h3 className="text-lg font-semibold">Sorting (Optional)</h3>
+          <h3 className="text-lg font-semibold">{t('sortingOptional')}</h3>
           <Button type="button" variant="outline" size="sm" onClick={addSort}>
             <Plus className="w-4 h-4 mr-1" />
-            Add Sort
+            {t('addSort')}
           </Button>
         </div>
 
@@ -767,10 +907,7 @@ export function ReportBuilder({
           {(field) => (
             <>
               {field.state.value.length === 0 ? (
-                <p className="text-sm text-fg-muted">
-                  No sorting configured. Results will be sorted by Modified At
-                  descending.
-                </p>
+                <p className="text-sm text-fg-muted">{t('noSorting')}</p>
               ) : (
                 <div className="space-y-3">
                   {field.state.value.map((sort: ReportSort, index: number) => (
@@ -788,13 +925,13 @@ export function ReportBuilder({
                           updateSort(index, 'fieldPath', value)
                         }
                       >
-                        <SelectTrigger aria-label="Field" className="w-48">
-                          <SelectValue placeholder="Select field" />
+                        <SelectTrigger aria-label={t('field')} className="w-48">
+                          <SelectValue placeholder={t('selectField')} />
                         </SelectTrigger>
                         <SelectContent>
                           {availableFields.map((f) => (
                             <SelectItem key={f.path} value={f.path}>
-                              {f.label}
+                              {fieldLabel(f)}
                             </SelectItem>
                           ))}
                         </SelectContent>
@@ -806,17 +943,22 @@ export function ReportBuilder({
                           updateSort(index, 'direction', value)
                         }
                       >
-                        <SelectTrigger aria-label="Direction" className="w-40">
-                          <SelectValue placeholder="Direction" />
+                        <SelectTrigger
+                          aria-label={t('direction')}
+                          className="w-40"
+                        >
+                          <SelectValue placeholder={t('direction')} />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="asc">Ascending</SelectItem>
-                          <SelectItem value="desc">Descending</SelectItem>
+                          <SelectItem value="asc">{tc('ascending')}</SelectItem>
+                          <SelectItem value="desc">
+                            {tc('descending')}
+                          </SelectItem>
                         </SelectContent>
                       </Select>
 
                       <Button
-                        aria-label="Delete"
+                        aria-label={tc('delete')}
                         type="button"
                         variant="ghost"
                         size="sm"
@@ -843,15 +985,11 @@ export function ReportBuilder({
             onClick={onCancel}
             disabled={isSubmitting}
           >
-            Cancel
+            {tc('cancel')}
           </Button>
         )}
         <Button type="submit" disabled={isSubmitting}>
-          {isSubmitting
-            ? 'Saving...'
-            : initialData?.name
-              ? 'Update Report'
-              : 'Create Report'}
+          {submitLabel}
         </Button>
       </div>
     </form>

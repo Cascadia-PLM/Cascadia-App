@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
+import { useTranslation } from 'react-i18next'
 import {
   Archive,
   Box,
@@ -25,6 +26,7 @@ import {
   FILE_CATEGORY_OPTIONS,
   isFileCategory,
 } from '@cascadia/commons/vault/file-categories'
+import { fileTable_i18n_namespace } from './FileTable.i18n'
 import type {
   ColumnFiltersState,
   Row,
@@ -58,6 +60,8 @@ import {
 } from '@/components/ui/ContextMenu'
 import { Button } from '@/components/ui/Button'
 import { ItemLink } from '@/components/items/ItemLink'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
+import { getItemTypeLabel } from '@/items/item-type-ui'
 
 // Re-export for backwards compatibility
 export type VaultFileRecord = FileRecordWithItem
@@ -77,13 +81,13 @@ interface FileTableProps {
   defaultGlobalFilter?: string
 }
 
-const FILE_ITEM_TYPE_OPTIONS = [
-  { label: 'Part', value: 'Part' },
-  { label: 'Document', value: 'Document' },
-  { label: 'Change Order', value: 'ChangeOrder' },
-  { label: 'Requirement', value: 'Requirement' },
-  { label: 'Task', value: 'Task' },
-]
+const FILE_ITEM_TYPE_VALUES = [
+  'Part',
+  'Document',
+  'ChangeOrder',
+  'Requirement',
+  'Task',
+] as const
 
 export function FileTable({
   files,
@@ -95,7 +99,14 @@ export function FileTable({
   defaultColumnFilters,
   defaultGlobalFilter,
 }: FileTableProps) {
-  const itemTypeOptions = useEnabledItemTypeOptions(FILE_ITEM_TYPE_OPTIONS)
+  const { t } = useTranslation(fileTable_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
+  const itemTypeOptions = useEnabledItemTypeOptions(
+    FILE_ITEM_TYPE_VALUES.map((value) => ({
+      value,
+      label: getItemTypeLabel(value),
+    })),
+  )
   const getFileIcon = (mimeType: string, fileCategory?: string | null) => {
     // Check file category first (more specific)
     if (fileCategory === 'cad_model')
@@ -131,7 +142,7 @@ export function FileTable({
         </Badge>
         {isPrimary && (
           <Badge variant="success" className="text-xs">
-            Primary
+            {tc('primaryFile')}
           </Badge>
         )}
       </div>
@@ -165,11 +176,11 @@ export function FileTable({
     },
     {
       id: 'fileName',
-      header: 'File Name',
+      header: tc('fileName'),
       accessorKey: 'originalFileName',
       enableFiltering: true,
       filterType: 'text',
-      filterPlaceholder: 'Search files...',
+      filterPlaceholder: tc('searchFiles'),
       cell: ({ row }) => {
         const file = row.original
         return (
@@ -186,11 +197,11 @@ export function FileTable({
     },
     {
       id: 'item',
-      header: 'Item',
+      header: tc('item'),
       accessorFn: (row) => row.item.itemNumber,
       enableFiltering: true,
       filterType: 'text',
-      filterPlaceholder: 'Search items...',
+      filterPlaceholder: tc('searchItems'),
       cell: ({ row }) => {
         const file = row.original
         return (
@@ -216,7 +227,7 @@ export function FileTable({
     },
     {
       id: 'itemType',
-      header: 'Type',
+      header: tc('type'),
       accessorFn: (row) => row.item.itemType,
       enableFiltering: true,
       filterType: 'multiSelect',
@@ -236,19 +247,19 @@ export function FileTable({
             variant={variantMap[itemType] ?? 'default'}
             className="text-xs"
           >
-            {itemType === 'ChangeOrder' ? 'Change Order' : itemType}
+            {getItemTypeLabel(itemType)}
           </Badge>
         )
       },
     },
     {
       id: 'fileSize',
-      header: 'Size',
+      header: tc('size'),
       accessorKey: 'fileSize',
       enableSorting: true,
       enableFiltering: true,
       filterType: 'range',
-      filterPlaceholder: 'Any',
+      filterPlaceholder: tc('any'),
       meta: { align: 'right' as const },
       cell: ({ getValue }) => {
         const bytes = getValue() as number
@@ -259,7 +270,7 @@ export function FileTable({
     },
     {
       id: 'fileVersion',
-      header: 'Version',
+      header: tc('version'),
       accessorKey: 'fileVersion',
       enableSorting: true,
       cell: ({ row }) => {
@@ -268,7 +279,9 @@ export function FileTable({
           <span className="text-fg-secondary">
             v{file.fileVersion}
             {file.isLatestVersion && (
-              <span className="ml-1 text-xs text-success-fg">(latest)</span>
+              <span className="ml-1 text-xs text-success-fg">
+                {tc('latest')}
+              </span>
             )}
           </span>
         )
@@ -276,13 +289,13 @@ export function FileTable({
     },
     {
       id: 'isCheckedOut',
-      header: 'Status',
+      header: tc('status'),
       accessorKey: 'isCheckedOut',
       enableFiltering: true,
       filterType: 'select',
       filterOptions: [
-        { label: 'Available', value: 'false' },
-        { label: 'Checked Out', value: 'true' },
+        { label: tc('available'), value: 'false' },
+        { label: tc('checkedOut'), value: 'true' },
       ],
       cell: ({ getValue }) => {
         const isCheckedOut = getValue() as boolean
@@ -290,21 +303,21 @@ export function FileTable({
           return (
             <div className="flex items-center gap-1 text-warning-fg">
               <Lock className="w-3 h-3" />
-              <span className="text-xs">Checked Out</span>
+              <span className="text-xs">{tc('checkedOut')}</span>
             </div>
           )
         }
         return (
           <div className="flex items-center gap-1 text-success-fg">
             <Unlock className="w-3 h-3" />
-            <span className="text-xs">Available</span>
+            <span className="text-xs">{tc('available')}</span>
           </div>
         )
       },
     },
     {
       id: 'uploadedAt',
-      header: 'Uploaded',
+      header: tc('uploaded'),
       accessorKey: 'uploadedAt',
       enableSorting: true,
       cell: ({ row }) => {
@@ -315,7 +328,9 @@ export function FileTable({
               {formatDate(file.uploadedAt)}
             </p>
             <p className="text-xs text-fg-muted">
-              by {file.uploader.name || file.uploader.email}
+              {t('byUploader', {
+                name: file.uploader.name || file.uploader.email,
+              })}
             </p>
           </div>
         )
@@ -323,7 +338,7 @@ export function FileTable({
     },
     {
       id: 'fileCategory',
-      header: 'Category',
+      header: tc('category'),
       accessorKey: 'fileCategory',
       enableFiltering: true,
       filterType: 'multiSelect',
@@ -340,33 +355,33 @@ export function FileTable({
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" size="icon-sm">
             <MoreVertical className="h-4 w-4" />
-            <span className="sr-only">Open menu</span>
+            <span className="sr-only">{tc('openMenu')}</span>
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           {isViewableCAD(file) && onViewCAD && (
             <DropdownMenuItem onClick={() => onViewCAD(file)}>
               <Eye className="mr-2 h-4 w-4" />
-              View in 3D
+              {tc('viewIn3d')}
             </DropdownMenuItem>
           )}
           {onDownload && (
             <DropdownMenuItem onClick={() => onDownload(file)}>
               <Download className="mr-2 h-4 w-4" />
-              Download
+              {tc('download')}
             </DropdownMenuItem>
           )}
           <DropdownMenuItem asChild>
             <ItemLink itemType={file.item.itemType} itemId={file.item.id}>
               <FileIcon className="mr-2 h-4 w-4" />
-              View Item
+              {tc('viewItem')}
             </ItemLink>
           </DropdownMenuItem>
           {onSetCategory && (
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>
                 <Tag className="mr-2 h-4 w-4" />
-                Category
+                {tc('category')}
               </DropdownMenuSubTrigger>
               <DropdownMenuSubContent>
                 <DropdownMenuRadioGroup
@@ -391,7 +406,7 @@ export function FileTable({
                     <DropdownMenuSeparator />
                     <DropdownMenuItem onClick={() => onSetCategory(file, null)}>
                       <RotateCcw className="mr-2 h-4 w-4" />
-                      Reset to auto-detected
+                      {tc('resetToAuto')}
                     </DropdownMenuItem>
                   </>
                 )}
@@ -407,7 +422,7 @@ export function FileTable({
                 className="text-danger-fg"
               >
                 <Trash2 className="mr-2 h-4 w-4" />
-                Delete
+                {tc('delete')}
               </DropdownMenuItem>
             </>
           )}
@@ -423,26 +438,26 @@ export function FileTable({
         {isViewableCAD(file) && onViewCAD && (
           <ContextMenuItem onClick={() => onViewCAD(file)}>
             <Eye className="mr-2 h-4 w-4" />
-            View in 3D
+            {tc('viewIn3d')}
           </ContextMenuItem>
         )}
         {onDownload && (
           <ContextMenuItem onClick={() => onDownload(file)}>
             <Download className="mr-2 h-4 w-4" />
-            Download
+            {tc('download')}
           </ContextMenuItem>
         )}
         <ContextMenuItem asChild>
           <ItemLink itemType={file.item.itemType} itemId={file.item.id}>
             <FileIcon className="mr-2 h-4 w-4" />
-            View Item
+            {tc('viewItem')}
           </ItemLink>
         </ContextMenuItem>
         {onSetCategory && (
           <ContextMenuSub>
             <ContextMenuSubTrigger>
               <Tag className="mr-2 h-4 w-4" />
-              Category
+              {tc('category')}
             </ContextMenuSubTrigger>
             <ContextMenuSubContent>
               <ContextMenuRadioGroup
@@ -464,7 +479,7 @@ export function FileTable({
                   <ContextMenuSeparator />
                   <ContextMenuItem onClick={() => onSetCategory(file, null)}>
                     <RotateCcw className="mr-2 h-4 w-4" />
-                    Reset to auto-detected
+                    {tc('resetToAuto')}
                   </ContextMenuItem>
                 </>
               )}
@@ -480,7 +495,7 @@ export function FileTable({
               className="text-danger-fg focus:text-danger-fg"
             >
               <Trash2 className="mr-2 h-4 w-4" />
-              Delete
+              {tc('delete')}
             </ContextMenuItem>
           </>
         )}
@@ -500,8 +515,8 @@ export function FileTable({
       defaultSorting={defaultSorting}
       defaultColumnFilters={defaultColumnFilters}
       defaultGlobalFilter={defaultGlobalFilter}
-      emptyMessage="No files found"
-      emptyDescription="Files will appear here when uploaded to items"
+      emptyMessage={t('emptyMessage')}
+      emptyDescription={t('emptyDescription')}
       exportFilename="files"
     />
   )

@@ -3,9 +3,12 @@
 
 import dagre from 'dagre'
 import { Position } from '@xyflow/react'
+import { swimLaneLayout_i18n_namespace } from './swimLaneLayout.i18n'
 import type { Edge, Node } from '@xyflow/react'
 import type { ThreadEdge, ThreadNode } from '@cascadia/commons/thread/types'
 import { directionalMarker } from '@/components/graph/edgeStyles'
+import { i18n } from '@/i18n'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 type NodeData = Record<string, unknown>
 
@@ -83,6 +86,7 @@ export function swimLaneLayout(
     rankdir = 'TB',
   } = options
 
+  const tc = i18n.getFixedT(null, common_i18n_namespace)
   const isHorizontal = rankdir === 'LR'
 
   // Group nodes and build one dagre graph per lane
@@ -208,7 +212,7 @@ export function swimLaneLayout(
                 edge.relationshipType === 'Produces'
               ? edgeLabel(edge)
               : edge.quantity
-                ? `qty: ${edge.quantity}`
+                ? tc('qtyValue', { quantity: edge.quantity })
                 : undefined,
         labelStyle: {
           fontSize: 10,
@@ -321,18 +325,21 @@ export function computeVisibleThreadIds(
 
 /** Human label for cross-domain edges without a derivation method. */
 function edgeLabel(edge: ThreadEdge): string {
+  const t = i18n.getFixedT(null, swimLaneLayout_i18n_namespace)
   switch (edge.relationshipType) {
     case 'Consumes':
-      return edge.quantity ? `consumes ×${edge.quantity}` : 'consumes'
+      return edge.quantity
+        ? t('consumesQty', { quantity: edge.quantity })
+        : t('consumes')
     case 'Produces':
-      return 'produces'
+      return t('produces')
     case 'INSTANCE_OF':
-      return 'instance of'
+      return t('instanceOf')
     case 'BUILDS':
-      return 'builds'
+      return t('builds')
     case 'Evidences':
-      return 'evidences'
+      return t('evidences')
     default:
-      return 'source'
+      return t('source')
   }
 }

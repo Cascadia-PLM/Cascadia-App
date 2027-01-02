@@ -4,7 +4,9 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
+import { documentNew_i18n_namespace } from './new.i18n'
 import type { Document } from '@cascadia/commons/items/types/document'
 import { DocumentDetail } from '@/components/documents/DocumentDetail'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
@@ -23,6 +25,7 @@ export const Route = createFileRoute('/documents/new')({
 })
 
 function NewDocumentPage() {
+  const { t } = useTranslation(documentNew_i18n_namespace)
   const navigate = useNavigate()
   const { handleError, showSuccess } = useErrorHandler()
   const invalidate = useInvalidateResources()
@@ -47,15 +50,15 @@ function NewDocumentPage() {
       )
 
       showSuccess(
-        'Document created',
-        `${document.itemNumber} has been created successfully`,
+        t('createdTitle'),
+        t('createdDescription', { itemNumber: document.itemNumber }),
       )
 
       await invalidate('documents')
 
       navigate({ to: '/documents/$id', params: { id: result.data.item.id! } })
     } catch (error) {
-      handleError(error, { title: 'Failed to create document' })
+      handleError(error, { title: t('createFailed') })
       throw error
     } finally {
       setIsSubmitting(false)

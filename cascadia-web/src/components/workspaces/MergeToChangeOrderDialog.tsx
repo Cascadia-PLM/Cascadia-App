@@ -4,6 +4,8 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { GitMerge, Loader2 } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { mergeToChangeOrderDialog_i18n_namespace } from './MergeToChangeOrderDialog.i18n'
 import {
   Badge,
   Button,
@@ -27,6 +29,7 @@ import {
 } from '@/components/ui/Select'
 import { apiFetch } from '@/api/client'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { editableChangeOrdersQuery } from '@/query'
 
 interface MergeToChangeOrderDialogProps {
@@ -48,6 +51,8 @@ export function MergeToChangeOrderDialog({
   itemCount,
   onSuccess,
 }: MergeToChangeOrderDialogProps) {
+  const { t } = useTranslation(mergeToChangeOrderDialog_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { handleError, showSuccess } = useErrorHandler()
   const [selectedChangeOrderId, setSelectedChangeOrderId] = useState<string>('')
   const [deleteWorkspace, setDeleteWorkspace] = useState(false)
@@ -61,8 +66,8 @@ export function MergeToChangeOrderDialog({
 
   const handleMerge = async () => {
     if (!selectedChangeOrderId) {
-      handleError(new Error('Please select a change order'), {
-        title: 'Validation Error',
+      handleError(new Error(t('selectChangeOrderError')), {
+        title: t('validationError'),
       })
       return
     }
@@ -87,10 +92,20 @@ export function MergeToChangeOrderDialog({
       const changeOrder = changeOrders.find(
         (e) => e.id === selectedChangeOrderId,
       )
-      showSuccess(
-        'Workspace merged into the change order',
-        `Added ${response.data.itemsAdded} item${response.data.itemsAdded !== 1 ? 's' : ''} to ${changeOrder?.itemNumber || 'ECO'}${response.data.itemsSkipped > 0 ? ` (${response.data.itemsSkipped} already present)` : ''}`,
-      )
+      const target = changeOrder?.itemNumber || t('ecoFallback')
+      const skipped = response.data.itemsSkipped
+      const description =
+        skipped > 0
+          ? t('mergedDescriptionSkipped', {
+              count: response.data.itemsAdded,
+              target,
+              skipped,
+            })
+          : t('mergedDescription', {
+              count: response.data.itemsAdded,
+              target,
+            })
+      showSuccess(t('mergedTitle'), description)
 
       onOpenChange(false)
       setSelectedChangeOrderId('')
@@ -98,7 +113,7 @@ export function MergeToChangeOrderDialog({
       onSuccess?.(response.data.ecoId)
     } catch (error) {
       handleError(error, {
-        title: 'Failed to merge the workspace into the change order',
+        title: t('mergeFailed'),
       })
     } finally {
       setIsSubmitting(false)
@@ -115,11 +130,10 @@ export function MergeToChangeOrderDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <GitMerge className="h-5 w-5" />
-            Merge to Existing Change Order
+            {t('dialogTitle')}
           </DialogTitle>
           <DialogDescription>
-            Merge {itemCount} item{itemCount !== 1 ? 's' : ''} from workspace{' '}
-            <strong>{workspaceName}</strong> into an existing change order.
+            {t('dialogDescription', { count: itemCount, workspaceName })}
           </DialogDescription>
         </DialogHeader>
 
@@ -128,41 +142,41 @@ export function MergeToChangeOrderDialog({
             <div className="flex items-center justify-center py-8">
               <Loader2 className="h-6 w-6 animate-spin text-fg-subtle" />
               <span className="ml-2 text-fg-muted">
-                Loading change orders...
+                {t('loadingChangeOrders')}
               </span>
             </div>
           ) : changeOrders.length === 0 ? (
             <div className="p-4 bg-warning-soft border border-warning-border rounded-lg">
               <p className="text-sm text-warning-fg">
-                No editable change orders found for this design. Change orders
-                cannot accept items once their scope is locked.
+                {t('noEditableChangeOrders')}
               </p>
               <p className="text-sm text-warning-fg mt-2">
-                Consider converting this workspace to a new change order
-                instead.
+                {t('considerConvert')}
               </p>
             </div>
           ) : (
             <>
               <div className="space-y-2">
-                <Label htmlFor="eco-select">Select Change Order *</Label>
+                <Label htmlFor="eco-select">
+                  {t('selectChangeOrderLabel')}
+                </Label>
                 <Select
                   value={selectedChangeOrderId}
                   onValueChange={setSelectedChangeOrderId}
                 >
                   <SelectTrigger
-                    aria-label="Select Change Order"
+                    aria-label={t('selectChangeOrderAria')}
                     className="w-full"
                   >
-                    <SelectValue placeholder="Choose a change order">
+                    <SelectValue placeholder={t('chooseChangeOrder')}>
                       {selectedChangeOrder
                         ? `${selectedChangeOrder.itemNumber}${selectedChangeOrder.name ? ` - ${selectedChangeOrder.name}` : ''}`
-                        : 'Select change order'}
+                        : t('selectChangeOrder')}
                     </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     <SelectGroup>
-                      <SelectLabel>Available change orders</SelectLabel>
+                      <SelectLabel>{t('availableChangeOrders')}</SelectLabel>
                       {changeOrders.map((changeOrder) => (
                         <SelectItem key={changeOrder.id} value={changeOrder.id}>
                           <div className="flex items-center gap-2">
@@ -220,7 +234,7 @@ export function MergeToChangeOrderDialog({
                   htmlFor="delete-workspace-merge"
                   className="text-sm font-medium leading-none text-fg peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
                 >
-                  Delete workspace after merge
+                  {t('deleteWorkspaceAfterMerge')}
                 </label>
               </div>
             </>
@@ -233,7 +247,7 @@ export function MergeToChangeOrderDialog({
             onClick={() => onOpenChange(false)}
             disabled={isSubmitting}
           >
-            Cancel
+            {tc('cancel')}
           </Button>
           <Button
             onClick={handleMerge}
@@ -247,12 +261,12 @@ export function MergeToChangeOrderDialog({
             {isSubmitting ? (
               <>
                 <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                Merging...
+                {tc('merging')}
               </>
             ) : (
               <>
                 <GitMerge className="h-4 w-4 mr-2" />
-                Merge to Change Order
+                {t('mergeToChangeOrder')}
               </>
             )}
           </Button>

@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { useCallback, useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import {
   ChevronLeft,
@@ -10,7 +11,9 @@ import {
   Image as ImageIcon,
 } from 'lucide-react'
 import { isDisplayableImage } from '@cascadia/commons/vault/image-files'
+import { imageGallery_i18n_namespace } from './ImageGallery.i18n'
 import type { KeyboardEvent } from 'react'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   Badge,
   Button,
@@ -104,6 +107,8 @@ export function ImageGallery({
   mainBranchId,
   className,
 }: ImageGalleryProps) {
+  const { t } = useTranslation(imageGallery_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { images, isLoading } = useItemImages(itemId, {
     branchId,
     mainBranchId,
@@ -143,7 +148,7 @@ export function ImageGallery({
   if (isLoading) {
     return (
       <div className={cn('text-center py-12', className)}>
-        <p className="text-fg-secondary">Loading images...</p>
+        <p className="text-fg-secondary">{t('loading')}</p>
       </div>
     )
   }
@@ -152,10 +157,8 @@ export function ImageGallery({
     return (
       <div className={cn('text-center py-12', className)}>
         <ImageIcon className="w-16 h-16 mx-auto mb-4 text-fg-subtle" />
-        <p className="text-fg-secondary">No images attached to this item</p>
-        <p className="text-sm text-fg-muted mt-1">
-          Upload an image on the Details tab to start a gallery
-        </p>
+        <p className="text-fg-secondary">{t('noImages')}</p>
+        <p className="text-sm text-fg-muted mt-1">{t('uploadHint')}</p>
       </div>
     )
   }
@@ -191,7 +194,7 @@ export function ImageGallery({
                 </span>
                 {image.isItemThumbnail && (
                   <Badge variant="secondary" className="text-xs">
-                    Thumbnail
+                    {tc('thumbnail')}
                   </Badge>
                 )}
               </div>
@@ -217,10 +220,15 @@ export function ImageGallery({
                 {openImage.originalFileName}
               </DialogTitle>
               <DialogDescription>
-                {formatFileSize(openImage.fileSize)} • uploaded{' '}
-                {new Date(openImage.uploadedAt).toLocaleDateString()}
+                {formatFileSize(openImage.fileSize)} •{' '}
+                {t('uploaded', {
+                  date: new Date(openImage.uploadedAt).toLocaleDateString(),
+                })}
                 {images.length > 1 &&
-                  ` • ${(openIndex ?? 0) + 1} of ${images.length}`}
+                  ` • ${t('position', {
+                    current: (openIndex ?? 0) + 1,
+                    total: images.length,
+                  })}`}
               </DialogDescription>
             </div>
 
@@ -236,8 +244,8 @@ export function ImageGallery({
                     variant="outline"
                     size="icon"
                     onClick={showPrevious}
-                    title="Previous image"
-                    aria-label="Previous image"
+                    title={t('previousImage')}
+                    aria-label={t('previousImage')}
                     className="absolute left-2 top-1/2 -translate-y-1/2"
                   >
                     <ChevronLeft className="h-4 w-4" />
@@ -246,8 +254,8 @@ export function ImageGallery({
                     variant="outline"
                     size="icon"
                     onClick={showNext}
-                    title="Next image"
-                    aria-label="Next image"
+                    title={t('nextImage')}
+                    aria-label={t('nextImage')}
                     className="absolute right-2 top-1/2 -translate-y-1/2"
                   >
                     <ChevronRight className="h-4 w-4" />
@@ -259,7 +267,7 @@ export function ImageGallery({
             <div className="flex justify-end">
               <Button variant="outline" onClick={() => download(openImage)}>
                 <Download className="h-4 w-4 mr-2" />
-                Download
+                {tc('download')}
               </Button>
             </div>
           </DialogContent>

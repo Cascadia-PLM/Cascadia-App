@@ -3,7 +3,10 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, Search } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { breadcrumbDropdown_i18n_namespace } from './BreadcrumbDropdown.i18n'
 import type { BreadcrumbDropdownProps } from './breadcrumb-types'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   Popover,
   PopoverContent,
@@ -24,6 +27,8 @@ export function BreadcrumbDropdown({
   onSelect,
   placeholder,
 }: BreadcrumbDropdownProps) {
+  const { t } = useTranslation(breadcrumbDropdown_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
   const [expandedRegular, setExpandedRegular] = useState(false)
@@ -130,7 +135,7 @@ export function BreadcrumbDropdown({
           <input
             ref={inputRef}
             type="text"
-            placeholder="Search..."
+            placeholder={tc('searchPlaceholder')}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="flex-1 text-sm bg-transparent outline-none placeholder:text-fg-subtle text-fg"
@@ -175,7 +180,7 @@ export function BreadcrumbDropdown({
               onClick={() => setExpandedRegular(true)}
               className="w-full text-left px-3 py-1.5 text-xs text-accent-fg hover:bg-surface-muted cursor-pointer"
             >
-              Show all {filteredRegular.length} items
+              {t('showAllItems', { count: filteredRegular.length })}
             </button>
           )}
 
@@ -184,7 +189,7 @@ export function BreadcrumbDropdown({
             <>
               <div className="mx-3 my-1 border-t border-border" />
               <div className="px-3 py-1 text-xs font-medium text-fg-muted">
-                Libraries
+                {tc('designLibraries')}
               </div>
               {visibleLibrary.map((item) => (
                 <button
@@ -207,7 +212,7 @@ export function BreadcrumbDropdown({
                   onClick={() => setExpandedLibrary(true)}
                   className="w-full text-left px-3 py-1.5 text-xs text-accent-fg hover:bg-surface-muted cursor-pointer"
                 >
-                  Show all {filteredLibrary.length} libraries
+                  {t('showAllLibraries', { count: filteredLibrary.length })}
                 </button>
               )}
             </>
@@ -216,7 +221,7 @@ export function BreadcrumbDropdown({
           {/* No results message */}
           {noResults && (
             <div className="px-3 py-3 text-sm text-fg-subtle text-center">
-              No results found
+              {tc('noResultsFound')}
             </div>
           )}
         </div>

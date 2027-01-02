@@ -10,7 +10,10 @@ import {
   TrendingDown,
   TrendingUp,
 } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { comparisonSummaryCards_i18n_namespace } from './ComparisonSummaryCards.i18n'
 import type { ThreadComparisonStats } from '@cascadia/commons/thread/types'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { cn } from '@/utils'
 
 interface ComparisonSummaryCardsProps {
@@ -21,6 +24,16 @@ interface CoverageChange {
   before: number
   after: number
 }
+
+const DOMAIN_LABEL_KEYS = {
+  requirements: 'requirements',
+  engineering: 'engineeringDomain',
+  manufacturing: 'manufacturing',
+  validation: 'validation',
+} as const satisfies Record<
+  'requirements' | 'engineering' | 'manufacturing' | 'validation',
+  keyof I18nResources['common']
+>
 
 function CoverageIndicator({
   label,
@@ -76,6 +89,8 @@ function CoverageIndicator({
  * Summary cards showing comparison statistics between two thread contexts.
  */
 export function ComparisonSummaryCards({ stats }: ComparisonSummaryCardsProps) {
+  const { t } = useTranslation(comparisonSummaryCards_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const hasChanges =
     stats.nodesAdded > 0 ||
     stats.nodesRemoved > 0 ||
@@ -91,48 +106,48 @@ export function ComparisonSummaryCards({ stats }: ComparisonSummaryCardsProps) {
         <div className="p-3 rounded-lg bg-success-soft border border-success-border">
           <div className="flex items-center gap-2 text-success-fg">
             <Plus className="h-4 w-4" />
-            <span className="text-sm font-medium">Added</span>
+            <span className="text-sm font-medium">{tc('added')}</span>
           </div>
           <p className="text-2xl font-bold text-success-fg mt-1">
             {stats.nodesAdded}
           </p>
-          <p className="text-xs text-success-fg">nodes</p>
+          <p className="text-xs text-success-fg">{t('nodes')}</p>
         </div>
 
         <div className="p-3 rounded-lg bg-danger-soft border border-danger-border">
           <div className="flex items-center gap-2 text-danger-fg">
             <Minus className="h-4 w-4" />
-            <span className="text-sm font-medium">Removed</span>
+            <span className="text-sm font-medium">{tc('removed')}</span>
           </div>
           <p className="text-2xl font-bold text-danger-fg mt-1">
             {stats.nodesRemoved}
           </p>
-          <p className="text-xs text-danger-fg">nodes</p>
+          <p className="text-xs text-danger-fg">{t('nodes')}</p>
         </div>
 
         <div className="p-3 rounded-lg bg-warning-soft border border-warning-border">
           <div className="flex items-center gap-2 text-warning-fg">
             <RefreshCw className="h-4 w-4" />
-            <span className="text-sm font-medium">Modified</span>
+            <span className="text-sm font-medium">{tc('modified')}</span>
           </div>
           <p className="text-2xl font-bold text-warning-fg mt-1">
             {stats.nodesModified}
           </p>
           <p className="text-xs text-warning-fg">
-            nodes ({stats.totalFieldChanges} fields)
+            {t('nodesWithFields', { count: stats.totalFieldChanges })}
           </p>
         </div>
 
         <div className="p-3 rounded-lg bg-surface-muted border border-border-strong">
           <div className="flex items-center gap-2 text-fg-secondary">
             <GitCompare className="h-4 w-4" />
-            <span className="text-sm font-medium">Total</span>
+            <span className="text-sm font-medium">{tc('total')}</span>
           </div>
           <p className="text-2xl font-bold text-fg-secondary mt-1">
             {stats.totalNodes}
           </p>
           <p className="text-xs text-fg-muted">
-            {stats.nodesUnchanged} unchanged
+            {t('unchangedCount', { count: stats.nodesUnchanged })}
           </p>
         </div>
       </div>
@@ -162,7 +177,7 @@ export function ComparisonSummaryCards({ stats }: ComparisonSummaryCardsProps) {
                 className="p-2 rounded-lg bg-surface-muted border border-border-strong"
               >
                 <p className="text-xs font-medium text-fg-muted uppercase mb-1">
-                  {domain}
+                  {tc(DOMAIN_LABEL_KEYS[domain])}
                 </p>
                 <div className="flex gap-2 text-xs">
                   {domainStats.added > 0 && (
@@ -193,25 +208,31 @@ export function ComparisonSummaryCards({ stats }: ComparisonSummaryCardsProps) {
         stats.relationshipsModified > 0) && (
         <div className="p-3 rounded-lg bg-surface-muted border border-border-strong">
           <p className="text-sm font-medium text-fg-secondary mb-2">
-            Relationship Changes
+            {t('relationshipChanges')}
           </p>
           <div className="flex gap-4 text-sm">
             {stats.relationshipsAdded > 0 && (
               <span className="text-success-fg flex items-center gap-1">
                 <Plus className="h-3 w-3" />
-                {stats.relationshipsAdded} added
+                {t('relationshipAdded', {
+                  count: stats.relationshipsAdded,
+                })}
               </span>
             )}
             {stats.relationshipsRemoved > 0 && (
               <span className="text-danger-fg flex items-center gap-1">
                 <Minus className="h-3 w-3" />
-                {stats.relationshipsRemoved} removed
+                {t('relationshipRemoved', {
+                  count: stats.relationshipsRemoved,
+                })}
               </span>
             )}
             {stats.relationshipsModified > 0 && (
               <span className="text-warning-fg flex items-center gap-1">
                 <RefreshCw className="h-3 w-3" />
-                {stats.relationshipsModified} modified
+                {t('relationshipModified', {
+                  count: stats.relationshipsModified,
+                })}
               </span>
             )}
           </div>
@@ -221,19 +242,19 @@ export function ComparisonSummaryCards({ stats }: ComparisonSummaryCardsProps) {
       {/* Coverage changes */}
       <div className="p-3 rounded-lg bg-surface-muted border border-border-strong">
         <p className="text-sm font-medium text-fg-secondary mb-2">
-          Coverage Changes
+          {t('coverageChanges')}
         </p>
         <div className="space-y-1">
           <CoverageIndicator
-            label="MBOM Coverage"
+            label={t('mbomCoverage')}
             change={stats.coverageChanges.mbomCoverage}
           />
           <CoverageIndicator
-            label="Requirements Coverage"
+            label={t('requirementsCoverage')}
             change={stats.coverageChanges.requirementsCoverage}
           />
           <CoverageIndicator
-            label="Test Coverage"
+            label={t('testCoverage')}
             change={stats.coverageChanges.testCoverage}
           />
         </div>
@@ -243,10 +264,8 @@ export function ComparisonSummaryCards({ stats }: ComparisonSummaryCardsProps) {
       {!hasChanges && (
         <div className="p-4 text-center text-fg-muted bg-surface-muted rounded-lg border border-border-strong">
           <GitCompare className="h-8 w-8 mx-auto mb-2 text-fg-subtle" />
-          <p className="text-sm">No changes detected between these versions.</p>
-          <p className="text-xs text-fg-subtle mt-1">
-            The digital thread structure is identical.
-          </p>
+          <p className="text-sm">{t('noChanges')}</p>
+          <p className="text-xs text-fg-subtle mt-1">{t('identicalThread')}</p>
         </div>
       )}
     </div>

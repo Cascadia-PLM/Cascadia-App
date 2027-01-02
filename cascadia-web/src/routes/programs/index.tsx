@@ -4,9 +4,12 @@
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
+import { programsList_i18n_namespace } from './programs.i18n'
 import type { Program } from '@cascadia/commons/types/program'
 import type { GridParams } from '@/query'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { PageContainer } from '@/components/layout'
 import { ProgramTable } from '@/components/programs/ProgramTable'
 import { deleteProgramWarning } from '@/components/programs/delete-program-warning'
@@ -58,6 +61,8 @@ function ProgramsListPage() {
   const { confirm } = useAlertDialog()
   const { handleError, showSuccess } = useErrorHandler()
   const invalidate = useInvalidateResources()
+  const { t } = useTranslation(programsList_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
 
   const { data: counts } = useQuery(programCountsQuery())
 
@@ -79,10 +84,10 @@ function ProgramsListPage() {
 
   const handleDeleteProgram = (program: Program) => {
     confirm({
-      title: 'Delete Program',
+      title: t('deleteProgram'),
       description: deleteProgramWarning(program.code),
-      actionLabel: 'Delete',
-      cancelLabel: 'Cancel',
+      actionLabel: tc('delete'),
+      cancelLabel: tc('cancel'),
       variant: 'destructive',
       onConfirm: async () => {
         try {
@@ -90,10 +95,13 @@ function ProgramsListPage() {
             method: 'DELETE',
           })
 
-          showSuccess('Program deleted', `${program.code} has been deleted`)
+          showSuccess(
+            t('programDeleted'),
+            t('programDeletedDescription', { code: program.code }),
+          )
           await invalidate('programs')
         } catch (error) {
-          handleError(error, { title: 'Failed to delete program' })
+          handleError(error, { title: t('failedToDeleteProgram') })
         }
       },
     })
@@ -104,15 +112,13 @@ function ProgramsListPage() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-semibold text-fg">Programs</h1>
-          <p className="text-sm text-fg-muted mt-0.5">
-            Manage your programs and their products
-          </p>
+          <h1 className="text-xl font-semibold text-fg">{t('title')}</h1>
+          <p className="text-sm text-fg-muted mt-0.5">{t('subtitle')}</p>
         </div>
         <Link to="/programs/new">
           <Button>
             <Plus className="h-4 w-4 mr-2" />
-            Create Program
+            {t('createProgram')}
           </Button>
         </Link>
       </div>
@@ -121,13 +127,13 @@ function ProgramsListPage() {
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         <Card>
           <CardHeader className="pb-3">
-            <CardDescription>Total Programs</CardDescription>
+            <CardDescription>{t('totalPrograms')}</CardDescription>
             <CardTitle className="text-3xl">{total}</CardTitle>
           </CardHeader>
         </Card>
         <Card>
           <CardHeader className="pb-3">
-            <CardDescription>Active</CardDescription>
+            <CardDescription>{t('statusActive')}</CardDescription>
             <CardTitle className="text-3xl text-success-fg">
               {counts?.active ?? 0}
             </CardTitle>
@@ -135,7 +141,7 @@ function ProgramsListPage() {
         </Card>
         <Card>
           <CardHeader className="pb-3">
-            <CardDescription>On Hold</CardDescription>
+            <CardDescription>{t('statusOnHold')}</CardDescription>
             <CardTitle className="text-3xl text-warning-fg">
               {counts?.onHold ?? 0}
             </CardTitle>
@@ -143,7 +149,7 @@ function ProgramsListPage() {
         </Card>
         <Card>
           <CardHeader className="pb-3">
-            <CardDescription>Completed</CardDescription>
+            <CardDescription>{t('statusCompleted')}</CardDescription>
             <CardTitle className="text-3xl text-fg-secondary">
               {counts?.completed ?? 0}
             </CardTitle>
@@ -154,9 +160,9 @@ function ProgramsListPage() {
       {/* Programs Table */}
       <Card>
         <CardHeader>
-          <CardTitle>All Programs</CardTitle>
+          <CardTitle>{t('allPrograms')}</CardTitle>
           <CardDescription>
-            {total} {total === 1 ? 'program' : 'programs'} in the system
+            {t('programCount', { count: total })}
           </CardDescription>
         </CardHeader>
         <CardContent>

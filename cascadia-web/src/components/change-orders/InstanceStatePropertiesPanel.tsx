@@ -4,6 +4,8 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Loader2, Plus, Trash2, User, Users, X } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { instanceStatePropertiesPanel_i18n_namespace } from './InstanceStatePropertiesPanel.i18n'
 import type {
   InstanceApprover,
   InstanceState,
@@ -24,6 +26,7 @@ import {
   SelectValue,
 } from '@/components/ui'
 import { apiFetch } from '@/api/client'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { instanceStateApproversQuery } from '@/query/options/change-orders'
 import { activeUserListQuery, roleListQuery } from '@/query/options/users'
 
@@ -37,17 +40,6 @@ interface InstanceStatePropertiesPanelProps {
   changeOrderId: string
 }
 
-const colorOptions = [
-  { value: 'gray', label: 'Gray', class: 'bg-surface-stronger' },
-  { value: 'blue', label: 'Blue', class: 'bg-accent-soft' },
-  { value: 'green', label: 'Green', class: 'bg-success-border' },
-  { value: 'yellow', label: 'Yellow', class: 'bg-warning-border' },
-  { value: 'orange', label: 'Orange', class: 'bg-warning-border' },
-  { value: 'red', label: 'Red', class: 'bg-danger-border' },
-  { value: 'purple', label: 'Purple', class: 'bg-purple-400' },
-  { value: 'cyan', label: 'Cyan', class: 'bg-accent-soft' },
-]
-
 export function InstanceStatePropertiesPanel({
   state,
   isCurrent,
@@ -56,6 +48,18 @@ export function InstanceStatePropertiesPanel({
   readOnly = false,
   changeOrderId,
 }: InstanceStatePropertiesPanelProps) {
+  const { t } = useTranslation(instanceStatePropertiesPanel_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
+  const colorOptions = [
+    { value: 'gray', label: t('gray'), class: 'bg-surface-stronger' },
+    { value: 'blue', label: tc('blue'), class: 'bg-accent-soft' },
+    { value: 'green', label: tc('green'), class: 'bg-success-border' },
+    { value: 'yellow', label: tc('yellow'), class: 'bg-warning-border' },
+    { value: 'orange', label: t('orange'), class: 'bg-warning-border' },
+    { value: 'red', label: tc('red'), class: 'bg-danger-border' },
+    { value: 'purple', label: tc('purple'), class: 'bg-purple-400' },
+    { value: 'cyan', label: t('cyan'), class: 'bg-accent-soft' },
+  ]
   const handleChange = (updates: Partial<InstanceState>) => {
     onUpdate({ ...state, ...updates })
   }
@@ -65,15 +69,15 @@ export function InstanceStatePropertiesPanel({
       <CardHeader className="pb-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <CardTitle className="text-base">State Properties</CardTitle>
+            <CardTitle className="text-base">{t('title')}</CardTitle>
             {isCurrent && (
               <Badge variant="default" className="text-xs">
-                Current
+                {tc('current')}
               </Badge>
             )}
           </div>
           <Button
-            aria-label="Close"
+            aria-label={tc('close')}
             type="button"
             variant="ghost"
             size="icon"
@@ -88,7 +92,7 @@ export function InstanceStatePropertiesPanel({
         {/* State ID (readonly) */}
         <div className="space-y-1.5">
           <Label htmlFor="stateId" className="text-xs">
-            State ID
+            {t('stateId')}
           </Label>
           <Input
             id="stateId"
@@ -101,27 +105,27 @@ export function InstanceStatePropertiesPanel({
         {/* State Name */}
         <div className="space-y-1.5">
           <Label htmlFor="stateName" className="text-xs">
-            Name
+            {tc('name')}
           </Label>
           <Input
             id="stateName"
             value={state.name}
             onChange={(e) => handleChange({ name: e.target.value })}
             className="h-8 text-sm"
-            placeholder="e.g., Eng Review, Quality Review"
+            placeholder={t('namePlaceholder')}
             disabled={readOnly || state.isInitial || state.isFinal}
           />
         </div>
 
         {/* Color */}
         <div className="space-y-1.5">
-          <Label className="text-xs">Color</Label>
+          <Label className="text-xs">{t('color')}</Label>
           <Select
             value={state.color || 'gray'}
             onValueChange={(value) => handleChange({ color: value })}
             disabled={readOnly}
           >
-            <SelectTrigger aria-label="Color" className="h-8 text-sm">
+            <SelectTrigger aria-label={t('color')} className="h-8 text-sm">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -140,14 +144,14 @@ export function InstanceStatePropertiesPanel({
         {/* Instructions */}
         <div className="space-y-1.5">
           <Label htmlFor="stateInstructions" className="text-xs">
-            Instructions
+            {t('instructions')}
           </Label>
           <textarea
             id="stateInstructions"
             value={state.instructions || ''}
             onChange={(e) => handleChange({ instructions: e.target.value })}
             className="w-full h-20 px-3 py-2 text-sm rounded-md border border-border-strong bg-surface resize-none disabled:opacity-50"
-            placeholder="Instructions for reviewers at this step..."
+            placeholder={t('instructionsPlaceholder')}
             disabled={readOnly}
           />
         </div>
@@ -155,7 +159,7 @@ export function InstanceStatePropertiesPanel({
         {/* Final state toggle (only for non-initial states) */}
         {!state.isInitial && !readOnly && (
           <div className="space-y-2">
-            <Label className="text-xs">State Type</Label>
+            <Label className="text-xs">{t('stateType')}</Label>
             <div className="flex flex-col gap-2">
               <label className="flex items-center gap-2">
                 <input
@@ -170,15 +174,17 @@ export function InstanceStatePropertiesPanel({
                   className="rounded border-border-strong"
                   disabled={isCurrent}
                 />
-                <span className="text-sm text-fg-secondary">Final State</span>
+                <span className="text-sm text-fg-secondary">
+                  {t('finalState')}
+                </span>
                 <span className="text-xs text-fg-muted">
-                  (completes workflow)
+                  {t('completesWorkflow')}
                 </span>
               </label>
             </div>
             {state.isFinal && (
               <div className="space-y-1.5">
-                <Label className="text-xs">On Completion</Label>
+                <Label className="text-xs">{t('onCompletion')}</Label>
                 <Select
                   value={state.finalKind ?? ''}
                   onValueChange={(value) =>
@@ -188,24 +194,21 @@ export function InstanceStatePropertiesPanel({
                   }
                 >
                   <SelectTrigger
-                    aria-label="On Completion"
+                    aria-label={t('onCompletion')}
                     className="h-8 text-sm"
                   >
-                    <SelectValue placeholder="Choose release or cancel…" />
+                    <SelectValue placeholder={t('chooseReleaseOrCancel')} />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="release">
-                      Release — merge branches, assign revisions
+                      {t('releaseOption')}
                     </SelectItem>
-                    <SelectItem value="cancel">
-                      Cancel — archive branches without merging
-                    </SelectItem>
+                    <SelectItem value="cancel">{t('cancelOption')}</SelectItem>
                   </SelectContent>
                 </Select>
                 {!state.finalKind && (
                   <p className="text-xs text-warning-fg">
-                    Required: choose what completing the workflow in this state
-                    does. It is never inferred from the state name.
+                    {t('finalKindRequired')}
                   </p>
                 )}
               </div>
@@ -225,9 +228,7 @@ export function InstanceStatePropertiesPanel({
         {/* Warning if current state */}
         {isCurrent && (
           <div className="p-2 bg-accent-soft rounded-md">
-            <p className="text-xs text-accent-fg">
-              This is the current state. It cannot be removed.
-            </p>
+            <p className="text-xs text-accent-fg">{t('currentStateWarning')}</p>
           </div>
         )}
       </CardContent>
@@ -244,6 +245,8 @@ function InstanceStateApproversSection({
   stateId: string
   readOnly: boolean
 }) {
+  const { t } = useTranslation(instanceStatePropertiesPanel_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const [saving, setSaving] = useState(false)
   const [showAddForm, setShowAddForm] = useState(false)
   const [newApproverType, setNewApproverType] = useState<'user' | 'role'>(
@@ -317,7 +320,7 @@ function InstanceStateApproversSection({
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between">
-        <Label className="text-xs font-semibold">Approvers</Label>
+        <Label className="text-xs font-semibold">{t('approvers')}</Label>
         {!readOnly && (
           <Button
             type="button"
@@ -328,23 +331,20 @@ function InstanceStateApproversSection({
             disabled={saving}
           >
             <Plus className="h-3 w-3 mr-1" />
-            Add
+            {tc('add')}
           </Button>
         )}
       </div>
-      <p className="text-xs text-fg-muted">
-        Each required approver must approve before the workflow can leave this
-        state.
-      </p>
+      <p className="text-xs text-fg-muted">{t('eachRequiredApprover')}</p>
 
       {loading ? (
         <div className="flex items-center gap-2 text-xs text-fg-muted">
           <Loader2 className="h-3 w-3 animate-spin" />
-          Loading approvers...
+          {t('loadingApprovers')}
         </div>
       ) : approvers.length === 0 && !showAddForm ? (
         <p className="text-xs text-fg-muted italic">
-          No approvers configured for this state
+          {t('noApproversConfigured')}
         </p>
       ) : (
         <div className="space-y-1">
@@ -363,7 +363,7 @@ function InstanceStateApproversSection({
               </span>
               {!readOnly && (
                 <Button
-                  aria-label="Delete"
+                  aria-label={tc('delete')}
                   type="button"
                   variant="ghost"
                   size="sm"
@@ -388,19 +388,22 @@ function InstanceStateApproversSection({
               setNewApproverId('')
             }}
           >
-            <SelectTrigger aria-label="Approver type" className="h-7 text-xs">
+            <SelectTrigger
+              aria-label={t('approverType')}
+              className="h-7 text-xs"
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="user">User</SelectItem>
-              <SelectItem value="role">Role</SelectItem>
+              <SelectItem value="user">{tc('user')}</SelectItem>
+              <SelectItem value="role">{tc('role')}</SelectItem>
             </SelectContent>
           </Select>
           <Select value={newApproverId} onValueChange={setNewApproverId}>
-            <SelectTrigger aria-label="Approver" className="h-7 text-xs">
+            <SelectTrigger aria-label={t('approver')} className="h-7 text-xs">
               <SelectValue
                 placeholder={
-                  newApproverType === 'user' ? 'Select user' : 'Select role'
+                  newApproverType === 'user' ? t('selectUser') : t('selectRole')
                 }
               />
             </SelectTrigger>
@@ -430,7 +433,7 @@ function InstanceStateApproversSection({
             ) : (
               <Plus className="h-3 w-3 mr-1" />
             )}
-            Add Approver
+            {t('addApprover')}
           </Button>
         </div>
       )}

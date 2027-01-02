@@ -3,7 +3,9 @@
 
 import { createFileRoute, useNavigate, useRouter } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
+import { softwareDetailRoute_i18n_namespace } from './$id.i18n'
 import type { Software } from '@cascadia/commons/items/types/software'
 import type { SoftwareDetailTab } from '@/components/software/SoftwareDetail'
 import type { ItemDeleteIntent } from '@/components/items/itemBranchActions'
@@ -54,6 +56,7 @@ export const Route = createFileRoute('/software/$id')({
 })
 
 function SoftwareDetailPage() {
+  const { t } = useTranslation(softwareDetailRoute_i18n_namespace)
   const router = useRouter()
   const navigate = useNavigate()
   const { showSuccess } = useErrorHandler()
@@ -76,8 +79,8 @@ function SoftwareDetailPage() {
     })
 
     showSuccess(
-      'Software updated',
-      `${updated.itemNumber} has been updated successfully`,
+      t('updatedTitle'),
+      t('updatedDescription', { itemNumber: updated.itemNumber }),
     )
     await invalidate('software')
   }
@@ -94,20 +97,23 @@ function SoftwareDetailPage() {
     await invalidate('software', 'change-orders')
     if (intent.kind === 'change-order') {
       showSuccess(
-        'Software removed from ECO',
-        `${software.itemNumber} is no longer an affected item`,
+        t('removedFromEcoTitle'),
+        t('removedFromEcoDescription', { itemNumber: software.itemNumber }),
       )
       return
     }
 
-    showSuccess(
-      intent.kind === 'branch'
-        ? 'Branch deletion recorded'
-        : 'Software deleted',
-      intent.kind === 'branch'
-        ? `${software.itemNumber} has been deleted on this branch`
-        : `${software.itemNumber} has been deleted`,
-    )
+    if (intent.kind === 'branch') {
+      showSuccess(
+        t('branchDeletionTitle'),
+        t('branchDeletedDescription', { itemNumber: software.itemNumber }),
+      )
+    } else {
+      showSuccess(
+        t('deletedTitle'),
+        t('deletedDescription', { itemNumber: software.itemNumber }),
+      )
+    }
     navigate({ to: '/software' })
   }
 

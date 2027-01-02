@@ -3,8 +3,10 @@
 
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import { Check, ChevronRight, RotateCcw, Send, X } from 'lucide-react'
 import { TransitionDialog } from './TransitionDialog'
+import { transitionActions_i18n_namespace } from './TransitionActions.i18n'
 import type { AvailableTransition } from '@cascadia/commons/lifecycles/types'
 import { Button } from '@/components/ui'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
@@ -35,6 +37,7 @@ export function TransitionActions({
   itemNumber,
   onTransitionComplete,
 }: TransitionActionsProps) {
+  const { t } = useTranslation(transitionActions_i18n_namespace)
   const { handleError, showSuccess } = useErrorHandler()
   const invalidate = useInvalidateResources()
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -72,8 +75,11 @@ export function TransitionActions({
           (s) => s.id === toStateId,
         )
         showSuccess(
-          'Workflow Transition Complete',
-          `${itemNumber} has been transitioned to ${targetState?.name || toStateId}`,
+          t('transitionSuccessTitle'),
+          t('transitionSuccessMessage', {
+            itemNumber,
+            state: targetState?.name || toStateId,
+          }),
         )
         setPendingTransitionId(null)
         // A transition can release the ECO, which rewrites revisions across
@@ -81,10 +87,10 @@ export function TransitionActions({
         await invalidate('lifecycles')
         onTransitionComplete?.()
       } else {
-        throw new Error(data.data.error || 'Transition failed')
+        throw new Error(data.data.error || t('transitionFailed'))
       }
     } catch (error) {
-      handleError(error, { title: 'Failed to complete workflow transition' })
+      handleError(error, { title: t('transitionErrorTitle') })
     } finally {
       setIsSubmitting(false)
     }
@@ -97,7 +103,7 @@ export function TransitionActions({
 
   // Filter to only transitions that can be executed
   const executableTransitions = availableTransitions.filter(
-    (t) => t.canTransition,
+    (transition) => transition.canTransition,
   )
 
   // Don't render anything while loading
@@ -113,11 +119,7 @@ export function TransitionActions({
   ) {
     // Check if there are transitions that failed guards - show them disabled
     if (availableTransitions.length > 0 && executableTransitions.length === 0) {
-      return (
-        <div className="text-sm text-fg-muted">
-          No workflow actions available (guards not satisfied)
-        </div>
-      )
+      return <div className="text-sm text-fg-muted">{t('noActionsGuards')}</div>
     }
     return null
   }

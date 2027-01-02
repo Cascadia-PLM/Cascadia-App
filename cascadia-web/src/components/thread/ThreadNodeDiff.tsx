@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { memo } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Handle, Position } from '@xyflow/react'
 import { Link } from '@tanstack/react-router'
 import {
@@ -16,6 +17,7 @@ import {
   Settings,
   Wrench,
 } from 'lucide-react'
+import { threadNodeDiff_i18n_namespace } from './ThreadNodeDiff.i18n'
 import { flipPosition } from './ThreadNode'
 import {
   THREAD_HANDLE_SOURCE,
@@ -26,6 +28,7 @@ import {
 import type { NodeProps } from '@xyflow/react'
 import type { LucideIcon } from 'lucide-react'
 import type { ThreadNodeDiff as ThreadNodeDiffData } from '@cascadia/commons/thread/types'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { cn } from '@/utils'
 import { useLifecycleState } from '@/components/items/StateBadge'
 import { getItemDetailRoutePattern } from '@/items/item-type-ui'
@@ -116,13 +119,6 @@ const diffStatusStyles = {
   },
 }
 
-const domainLabels: Record<string, string> = {
-  requirements: 'REQ',
-  engineering: 'EBOM',
-  manufacturing: 'MBOM',
-  validation: 'TEST',
-}
-
 const domainIcons: Record<string, LucideIcon> = {
   requirements: ListChecks,
   engineering: Wrench,
@@ -135,6 +131,22 @@ function ThreadNodeDiffComponent({
   sourcePosition = Position.Bottom,
   targetPosition = Position.Top,
 }: ThreadNodeDiffProps) {
+  const { t } = useTranslation(threadNodeDiff_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
+  const domainLabel = (domain: string): string => {
+    switch (domain) {
+      case 'requirements':
+        return t('domainRequirements')
+      case 'engineering':
+        return t('domainEngineering')
+      case 'manufacturing':
+        return t('domainManufacturing')
+      case 'validation':
+        return t('domainValidation')
+      default:
+        return domain
+    }
+  }
   const colors = domainColors[data.node.domain] ?? engineeringColors
   const Icon = itemTypeIcons[data.node.itemType] || Box
   const stateStyle = useLifecycleState(data.node.itemType, data.node.state)
@@ -191,7 +203,7 @@ function ThreadNodeDiffComponent({
           <div className="flex items-center gap-1.5">
             <DomainIcon className={cn('h-3.5 w-3.5', colors.text)} />
             <span className={cn('text-xs font-medium', colors.text)}>
-              {domainLabels[data.node.domain]}
+              {domainLabel(data.node.domain)}
             </span>
           </div>
           <span className={cn('text-xs', colors.text)}>
@@ -225,7 +237,7 @@ function ThreadNodeDiffComponent({
               </span>
             )}
             <span className="text-xs font-medium text-fg-muted">
-              Rev {data.node.revision}
+              {tc('revisionWithValue', { revision: data.node.revision })}
             </span>
           </div>
 
@@ -266,7 +278,7 @@ function ThreadNodeDiffComponent({
           {data.status === 'modified' && data.fieldChanges.length > 0 && (
             <div className="mt-2 pt-2 border-t border-warning-border">
               <p className="text-xs font-medium text-warning-fg mb-1">
-                Changes ({data.fieldChanges.length}):
+                {t('changes', { count: data.fieldChanges.length })}
               </p>
               <div className="space-y-0.5">
                 {data.fieldChanges.slice(0, 3).map((change, idx) => (
@@ -283,7 +295,7 @@ function ThreadNodeDiffComponent({
                 ))}
                 {data.fieldChanges.length > 3 && (
                   <p className="text-xs text-fg-subtle">
-                    +{data.fieldChanges.length - 3} more
+                    {t('more', { count: data.fieldChanges.length - 3 })}
                   </p>
                 )}
               </div>

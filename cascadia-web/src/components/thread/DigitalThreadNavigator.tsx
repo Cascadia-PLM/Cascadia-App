@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import {
   Background,
@@ -24,6 +25,7 @@ import {
   RefreshCw,
   Wrench,
 } from 'lucide-react'
+import { digitalThreadNavigator_i18n_namespace } from './DigitalThreadNavigator.i18n'
 import { ThreadNode } from './ThreadNode'
 import { ThreadComparisonDialog } from './ThreadComparisonDialog'
 import {
@@ -35,6 +37,7 @@ import {
 import type { Edge, Node } from '@xyflow/react'
 import type { ThreadExpandState } from './ThreadNode'
 import type { ThreadResponse } from '@cascadia/commons/thread/types'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { Card, CardContent, CardHeader } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { FullscreenGraphWrapper } from '@/components/ui/FullscreenGraphWrapper'
@@ -67,6 +70,8 @@ export function DigitalThreadNavigator({
   designId = '',
   defaultExpanded = false,
 }: DigitalThreadNavigatorProps) {
+  const { t } = useTranslation(digitalThreadNavigator_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { theme } = useTheme()
   // Lanes that only hold a switched-off module's items are neither asked for
   // nor drawn.
@@ -233,6 +238,25 @@ export function DigitalThreadNavigator({
   ).length
   const physicalCount = nodes.filter((n) => n.data.domain === 'physical').length
 
+  const summaryParts: Array<string> = [
+    t('engineeringCount', { count: engineeringCount }),
+  ]
+  if (mesEnabled) {
+    summaryParts.push(
+      t('manufacturingCount', { count: manufacturingCount }),
+      t('physicalCount', { count: physicalCount }),
+    )
+  }
+  if (requirementsEnabled) {
+    summaryParts.push(
+      t('requirementCount', { count: requirementsCount }),
+      t('testCount', { count: validationCount }),
+    )
+  }
+  const summary = summaryParts.join(tc('listSeparator'))
+  const totalItems = stats?.totalNodes || nodes.length
+  const totalRelationships = stats?.totalRelationships || edges.length
+
   return (
     <Card>
       <CardHeader>
@@ -247,14 +271,16 @@ export function DigitalThreadNavigator({
             ) : (
               <ChevronRight className="h-5 w-5" />
             )}
-            <span>Digital Thread</span>
+            <span>{t('digitalThread')}</span>
           </button>
           {isExpanded && (
             <div className="flex items-center gap-3 flex-wrap">
               <div className="flex items-center gap-2">
-                <label className="text-sm text-fg-secondary">Upstream:</label>
+                <label className="text-sm text-fg-secondary">
+                  {t('upstream')}
+                </label>
                 <NativeSelect
-                  aria-label="Upstream"
+                  aria-label={t('upstream')}
                   value={upstreamDepth}
                   onChange={(e) =>
                     setUpstreamDepth(parseInt(e.target.value, 10))
@@ -268,9 +294,11 @@ export function DigitalThreadNavigator({
                 </NativeSelect>
               </div>
               <div className="flex items-center gap-2">
-                <label className="text-sm text-fg-secondary">Downstream:</label>
+                <label className="text-sm text-fg-secondary">
+                  {t('downstream')}
+                </label>
                 <NativeSelect
-                  aria-label="Downstream"
+                  aria-label={t('downstream')}
                   value={downstreamDepth}
                   onChange={(e) =>
                     setDownstreamDepth(parseInt(e.target.value, 10))
@@ -284,9 +312,11 @@ export function DigitalThreadNavigator({
                 </NativeSelect>
               </div>
               <div className="flex items-center gap-2">
-                <label className="text-sm text-fg-secondary">BOM Depth:</label>
+                <label className="text-sm text-fg-secondary">
+                  {t('bomDepth')}
+                </label>
                 <NativeSelect
-                  aria-label="BOM Depth"
+                  aria-label={t('bomDepth')}
                   value={bomDepth}
                   onChange={(e) => setBomDepth(parseInt(e.target.value, 10))}
                   disabled={loading}
@@ -308,7 +338,7 @@ export function DigitalThreadNavigator({
                       ? 'bg-surface-strong text-fg'
                       : 'text-fg-muted hover:text-fg-secondary'
                   }`}
-                  title="Vertical layout"
+                  title={t('verticalLayout')}
                 >
                   <ArrowDown className="h-4 w-4" />
                 </button>
@@ -322,13 +352,13 @@ export function DigitalThreadNavigator({
                       ? 'bg-surface-strong text-fg'
                       : 'text-fg-muted hover:text-fg-secondary'
                   }`}
-                  title="Horizontal layout"
+                  title={t('horizontalLayout')}
                 >
                   <ArrowRight className="h-4 w-4" />
                 </button>
               </div>
               <Button
-                aria-label="Refresh"
+                aria-label={tc('refresh')}
                 type="button"
                 variant="outline"
                 size="sm"
@@ -348,7 +378,7 @@ export function DigitalThreadNavigator({
                   disabled={loading}
                 >
                   <GitCompare className="h-4 w-4 mr-2" />
-                  Compare
+                  {tc('compare')}
                 </Button>
               )}
             </div>
@@ -364,7 +394,9 @@ export function DigitalThreadNavigator({
               <div className="flex items-center gap-2">
                 <div className="w-4 h-4 rounded bg-purple-100 dark:bg-purple-900 border border-purple-300 dark:border-purple-700" />
                 <ListChecks className="h-4 w-4 text-purple-600 dark:text-purple-400" />
-                <span className="text-sm text-fg-secondary">Requirements</span>
+                <span className="text-sm text-fg-secondary">
+                  {tc('requirements')}
+                </span>
                 <span className="text-xs text-fg-muted">
                   ({requirementsCount})
                 </span>
@@ -375,7 +407,7 @@ export function DigitalThreadNavigator({
                 <div className="w-4 h-4 rounded bg-teal-100 dark:bg-teal-900 border border-teal-300 dark:border-teal-700" />
                 <FlaskConical className="h-4 w-4 text-teal-600 dark:text-teal-400" />
                 <span className="text-sm text-fg-secondary">
-                  Validation (Tests)
+                  {t('legendValidation')}
                 </span>
                 <span className="text-xs text-fg-muted">
                   ({validationCount})
@@ -386,7 +418,7 @@ export function DigitalThreadNavigator({
               <div className="w-4 h-4 rounded bg-accent-soft border border-accent" />
               <Wrench className="h-4 w-4 text-accent-fg" />
               <span className="text-sm text-fg-secondary">
-                Engineering (EBOM)
+                {t('legendEngineering')}
               </span>
               {engineeringCount > 0 && (
                 <span className="text-xs text-fg-muted">
@@ -399,7 +431,7 @@ export function DigitalThreadNavigator({
                 <div className="w-4 h-4 rounded bg-warning-soft border border-warning-border" />
                 <Factory className="h-4 w-4 text-warning-fg" />
                 <span className="text-sm text-fg-secondary">
-                  Manufacturing (MBOM)
+                  {t('legendManufacturing')}
                 </span>
                 {manufacturingCount > 0 && (
                   <span className="text-xs text-fg-muted">
@@ -413,7 +445,7 @@ export function DigitalThreadNavigator({
                 <div className="w-4 h-4 rounded bg-success-soft border border-success-border" />
                 <Package className="h-4 w-4 text-success-fg" />
                 <span className="text-sm text-fg-secondary">
-                  Physical (As-Built)
+                  {t('legendPhysical')}
                 </span>
                 {physicalCount > 0 && (
                   <span className="text-xs text-fg-muted">
@@ -428,13 +460,21 @@ export function DigitalThreadNavigator({
                 stats.testCoverage > 0) && (
                 <div className="ml-auto flex items-center gap-4 text-sm text-fg-muted">
                   {stats.mbomCoverage > 0 && (
-                    <span>MBOM Coverage: {stats.mbomCoverage}%</span>
+                    <span>
+                      {t('mbomCoverage', { value: stats.mbomCoverage })}
+                    </span>
                   )}
                   {stats.requirementsCoverage > 0 && (
-                    <span>Req Coverage: {stats.requirementsCoverage}%</span>
+                    <span>
+                      {t('reqCoverage', {
+                        value: stats.requirementsCoverage,
+                      })}
+                    </span>
                   )}
                   {stats.testCoverage > 0 && (
-                    <span>Test Coverage: {stats.testCoverage}%</span>
+                    <span>
+                      {t('testCoverage', { value: stats.testCoverage })}
+                    </span>
                   )}
                 </div>
               )}
@@ -443,26 +483,30 @@ export function DigitalThreadNavigator({
           {loading && nodes.length === 0 && (
             <div className="flex items-center justify-center py-12 text-fg-muted">
               <RefreshCw className="h-6 w-6 animate-spin mr-2" />
-              Loading digital thread...
+              {t('loadingThread')}
             </div>
           )}
 
           {error && (
             <div className="text-center py-8 text-danger-fg">
-              Error: {error.message}
+              {tc('errorWithDetail', { error: error.message })}
             </div>
           )}
 
           {!loading && !error && nodes.length === 0 && (
             <div className="text-center py-8 text-fg-muted">
-              No thread relationships found for this item.
+              {t('noRelationships')}
             </div>
           )}
 
           {nodes.length > 0 && (
             <FullscreenGraphWrapper
-              title="Digital Thread"
-              subtitle={`${stats?.totalNodes || nodes.length} items, ${stats?.totalRelationships || edges.length} relationships`}
+              title={t('digitalThread')}
+              subtitle={t('subtitle', {
+                count: totalItems,
+                items: totalItems,
+                relationships: totalRelationships,
+              })}
               inlineHeight="500px"
               headerControls={
                 <div className="flex items-center gap-2">
@@ -477,7 +521,7 @@ export function DigitalThreadNavigator({
                           ? 'bg-surface-strong text-fg'
                           : 'text-fg-muted hover:text-fg-secondary'
                       }`}
-                      title="Vertical layout"
+                      title={t('verticalLayout')}
                     >
                       <ArrowDown className="h-4 w-4" />
                     </button>
@@ -491,13 +535,13 @@ export function DigitalThreadNavigator({
                           ? 'bg-surface-strong text-fg'
                           : 'text-fg-muted hover:text-fg-secondary'
                       }`}
-                      title="Horizontal layout"
+                      title={t('horizontalLayout')}
                     >
                       <ArrowRight className="h-4 w-4" />
                     </button>
                   </div>
                   <Button
-                    aria-label="Refresh"
+                    aria-label={tc('refresh')}
                     type="button"
                     variant="outline"
                     size="sm"
@@ -512,21 +556,8 @@ export function DigitalThreadNavigator({
               }
               footer={
                 <div className="text-sm text-fg-secondary">
-                  <p>
-                    Showing {engineeringCount} engineering
-                    {mesEnabled
-                      ? `, ${manufacturingCount} manufacturing, ${physicalCount} physical`
-                      : ''}
-                    {requirementsEnabled
-                      ? `, ${requirementsCount} requirement, ${validationCount} test`
-                      : ''}{' '}
-                    items. Dashed lines indicate cross-domain links.
-                  </p>
-                  <p className="mt-1 text-xs">
-                    Use mouse wheel to zoom, drag to pan. Click item numbers to
-                    navigate. Use the +/− buttons on a node to expand or
-                    collapse its neighbors.
-                  </p>
+                  <p>{t('showing', { summary })}</p>
+                  <p className="mt-1 text-xs">{t('usageHelp')}</p>
                 </div>
               }
             >

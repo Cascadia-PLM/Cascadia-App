@@ -2,6 +2,8 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { forwardRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { avatar_i18n_namespace } from './Avatar.i18n'
 import type { HTMLAttributes } from 'react'
 import { cn } from '@/utils'
 
@@ -41,6 +43,7 @@ const sizes = {
  */
 const Avatar = forwardRef<HTMLDivElement, AvatarProps>(
   ({ className, src, alt, fallback, size = 'default', ...props }, ref) => {
+    const { t } = useTranslation(avatar_i18n_namespace)
     const [imageError, setImageError] = useState(false)
 
     const initials = fallback
@@ -62,13 +65,13 @@ const Avatar = forwardRef<HTMLDivElement, AvatarProps>(
           className,
         )}
         role="img"
-        aria-label={alt || fallback || 'User avatar'}
+        aria-label={alt || fallback || t('userAvatar')}
         {...props}
       >
         {showImage ? (
           <img
             src={src}
-            alt={alt || fallback || 'Avatar'}
+            alt={alt || fallback || t('avatar')}
             className="h-full w-full object-cover"
             onError={() => setImageError(true)}
           />

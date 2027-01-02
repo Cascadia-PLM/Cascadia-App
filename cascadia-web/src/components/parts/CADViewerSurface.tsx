@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
-
+import { useTranslation } from 'react-i18next'
 import { useState } from 'react'
+import { cadViewerSurface_i18n_namespace } from './CADViewerSurface.i18n'
+
 import { CADViewer } from './CADViewer'
 import { CADViewerToolbar } from './CADViewerToolbar'
 import { CADPartTree } from './CADPartTree'
@@ -51,6 +53,7 @@ export function CADViewerSurface({
   /** Overlays drawn inside the viewport — the comparison panel, today. */
   children?: React.ReactNode
 }) {
+  const { t } = useTranslation(cadViewerSurface_i18n_namespace)
   const [isLinkDialogOpen, setLinkDialogOpen] = useState(false)
   // The part tree is an overlay, not a layout column: opening it must not
   // resize the canvas (the tree is navigated while the model stays in frame).
@@ -113,11 +116,9 @@ export function CADViewerSurface({
         selectedNodeKey={selection?.selectedNodeKey ?? null}
         onNodeSelect={selection?.selectable ? selection.select : undefined}
         onLoad={viewer.onModelLoad}
-        onError={(error) =>
-          onError(error, { title: 'Failed to load CAD model' })
-        }
+        onError={(error) => onError(error, { title: t('loadFailed') })}
         onComparisonError={(error) =>
-          onError(error, { title: 'Failed to load a model being compared' })
+          onError(error, { title: t('compareLoadFailed') })
         }
       />
       {selection?.selectable && <CADSelectionCaption selection={selection} />}

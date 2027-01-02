@@ -19,10 +19,13 @@ import {
   Plus,
   Users,
 } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { formatRevision } from '@cascadia/commons/types/lifecycle'
+import { impactAssessmentPanel_i18n_namespace } from './ImpactAssessmentPanel.i18n'
 import type { LucideIcon } from 'lucide-react'
 import type { Risk } from '@cascadia/commons/items/types/change-order'
 import { apiFetch } from '@/api/client'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { useInvalidateResources } from '@/query/hooks'
 import { changeOrderImpactReportQuery } from '@/query/options/change-orders'
 import {
@@ -134,50 +137,12 @@ const changeActionColors: Record<
   remove: 'destructive',
 }
 
-const relationshipTypeLabels: Record<string, string> = {
-  bom_where_used: 'BOM Where-Used',
-  definition_instance: 'Definition Instance',
-  definition_source: 'Definition Source',
-  usage_cousin: 'Usage Cousin',
-  cross_design_ref: 'Cross-Design Reference',
-}
-
 const relationshipTypeIcons: Record<string, LucideIcon> = {
   bom_where_used: GitBranch,
   definition_instance: Box,
   definition_source: Box,
   usage_cousin: Users,
   cross_design_ref: ExternalLink,
-}
-
-function formatCrossDesignSummary(impact: CrossDesignImpact): string {
-  // Enhanced format when relationship summary is available
-  if (
-    impact.relationshipSummary &&
-    Object.keys(impact.relationshipSummary).length > 0
-  ) {
-    const parts = Object.entries(impact.relationshipSummary).map(
-      ([type, count]) =>
-        `${count} via ${relationshipTypeLabels[type]?.toLowerCase() ?? type}`,
-    )
-    if (parts.length <= 1) return `Impacted by ${parts[0] ?? ''}`
-    return `Impacted by ${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`
-  }
-
-  // Fallback: original format by change action
-  const actionLabels: Record<string, string> = {
-    revise: 'revised',
-    release: 'released',
-    obsolete: 'obsoleted',
-    add: 'added',
-    remove: 'removed',
-  }
-  const parts = Object.entries(impact.summary).map(
-    ([action, count]) =>
-      `${count} part${count !== 1 ? 's' : ''} being ${actionLabels[action] ?? action}`,
-  )
-  if (parts.length <= 1) return parts[0] ?? ''
-  return parts.slice(0, -1).join(', ') + ' and ' + parts.at(-1)
 }
 
 function RelationshipGroup({
@@ -189,9 +154,17 @@ function RelationshipGroup({
   parts: Array<CrossDesignImpactedPart>
   designId: string
 }) {
+  const { t } = useTranslation(impactAssessmentPanel_i18n_namespace)
   const [expanded, setExpanded] = useState(false)
   const Icon = relationshipTypeIcons[type] ?? GitBranch
-  const label = relationshipTypeLabels[type] ?? type
+  const relationshipLabels: Record<string, string> = {
+    bom_where_used: t('bomWhereUsed'),
+    definition_instance: t('definitionInstance'),
+    definition_source: t('definitionSource'),
+    usage_cousin: t('usageCousin'),
+    cross_design_ref: t('crossDesignRef'),
+  }
+  const label = relationshipLabels[type] ?? type
   const visibleParts = expanded ? parts : parts.slice(0, 3)
   const hasMore = parts.length > 3
 
@@ -209,7 +182,7 @@ function RelationshipGroup({
           >
             {part.targetItemNumber && (
               <div className="flex items-center gap-2">
-                <span className="text-xs text-fg-muted">Impacted:</span>
+                <span className="text-xs text-fg-muted">{t('impacted')}</span>
                 <span className="font-mono text-fg-subtle">
                   {part.targetItemNumber}
                 </span>
@@ -220,7 +193,9 @@ function RelationshipGroup({
             )}
             <div className="flex items-center gap-2">
               {part.targetItemNumber && (
-                <span className="text-xs text-fg-muted">Source:</span>
+                <span className="text-xs text-fg-muted">
+                  {t('sourceLabel')}
+                </span>
               )}
               <span className="font-mono">{part.itemNumber}</span>
               <span className="text-fg-subtle">
@@ -246,11 +221,12 @@ function RelationshipGroup({
             {expanded ? (
               <>
                 <ChevronDown className="h-4 w-4" />
-                Show less
+                {t('showLess')}
               </>
             ) : (
               <>
-                <ChevronRight className="h-4 w-4" />+{parts.length - 3} more
+                <ChevronRight className="h-4 w-4" />
+                {t('more', { count: parts.length - 3 })}
               </>
             )}
           </button>
@@ -265,13 +241,64 @@ function CrossDesignImpactCard({
 }: {
   impacts: Array<CrossDesignImpact>
 }) {
+  const { t } = useTranslation(impactAssessmentPanel_i18n_namespace)
+  const relationshipLabels: Record<string, string> = {
+    bom_where_used: t('bomWhereUsed'),
+    definition_instance: t('definitionInstance'),
+    definition_source: t('definitionSource'),
+    usage_cousin: t('usageCousin'),
+    cross_design_ref: t('crossDesignRef'),
+  }
+  const actionLabels: Record<string, string> = {
+    revise: t('actionRevised'),
+    release: t('actionReleased'),
+    obsolete: t('actionObsoleted'),
+    add: t('actionAdded'),
+    remove: t('actionRemoved'),
+  }
+  const formatCrossDesignSummary = (impact: CrossDesignImpact): string => {
+    if (
+      impact.relationshipSummary &&
+      Object.keys(impact.relationshipSummary).length > 0
+    ) {
+      const parts = Object.entries(impact.relationshipSummary).map(
+        ([type, count]) =>
+          t('via', {
+            count,
+            relationship: (relationshipLabels[type] ?? type).toLowerCase(),
+          }),
+      )
+      if (parts.length <= 1) {
+        return t('impactedBy', { parts: parts[0] ?? '' })
+      }
+      return t('impactedBy', {
+        parts: t('listAnd', {
+          first: parts.slice(0, -1).join(', '),
+          // Length is > 1 here, so a last element exists.
+          last: parts.at(-1)!,
+        }),
+      })
+    }
+    const parts = Object.entries(impact.summary).map(([action, count]) =>
+      t('partBeing', {
+        count,
+        action: actionLabels[action] ?? action,
+      }),
+    )
+    if (parts.length <= 1) return parts[0] ?? ''
+    return t('listAnd', {
+      first: parts.slice(0, -1).join(', '),
+      // Length is > 1 here, so a last element exists.
+      last: parts.at(-1)!,
+    })
+  }
   return (
     <Card>
       <CardHeader>
         <CardTitle>
           <div className="flex items-center gap-2">
             <Layers className="h-5 w-5 text-accent-fg" />
-            Cross-Design Impact
+            {t('crossDesignImpact')}
           </div>
         </CardTitle>
       </CardHeader>
@@ -311,8 +338,9 @@ function CrossDesignImpactCard({
                           impact.designName}
                       </span>
                       <Badge variant="secondary">
-                        {impact.impactedParts.length} part
-                        {impact.impactedParts.length !== 1 ? 's' : ''}
+                        {t('partCount', {
+                          count: impact.impactedParts.length,
+                        })}
                       </Badge>
                     </div>
                     <div className="flex items-center gap-1">
@@ -340,7 +368,7 @@ function CrossDesignImpactCard({
                               className="text-xs flex items-center gap-1"
                             >
                               <Icon className="h-3 w-3" />
-                              {count} {relationshipTypeLabels[type] ?? type}
+                              {count} {relationshipLabels[type] ?? type}
                             </Badge>
                           )
                         },
@@ -387,6 +415,7 @@ function FlatPartsList({
   parts: Array<CrossDesignImpactedPart>
   designId: string
 }) {
+  const { t } = useTranslation(impactAssessmentPanel_i18n_namespace)
   const [expanded, setExpanded] = useState(false)
   const visibleParts = expanded ? parts : parts.slice(0, 5)
   const hasMore = parts.length > 5
@@ -400,7 +429,7 @@ function FlatPartsList({
         >
           {part.targetItemNumber && (
             <div className="flex items-center gap-2">
-              <span className="text-xs text-fg-muted">Impacted:</span>
+              <span className="text-xs text-fg-muted">{t('impacted')}</span>
               <span className="font-mono text-fg-subtle">
                 {part.targetItemNumber}
               </span>
@@ -411,7 +440,7 @@ function FlatPartsList({
           )}
           <div className="flex items-center gap-2">
             {part.targetItemNumber && (
-              <span className="text-xs text-fg-muted">Source:</span>
+              <span className="text-xs text-fg-muted">{t('sourceLabel')}</span>
             )}
             <span className="font-mono">{part.itemNumber}</span>
             <span className="text-fg-subtle">
@@ -437,11 +466,12 @@ function FlatPartsList({
           {expanded ? (
             <>
               <ChevronDown className="h-4 w-4" />
-              Show less
+              {t('showLess')}
             </>
           ) : (
             <>
-              <ChevronRight className="h-4 w-4" />+{parts.length - 5} more
+              <ChevronRight className="h-4 w-4" />
+              {t('more', { count: parts.length - 5 })}
             </>
           )}
         </button>
@@ -456,6 +486,8 @@ export function ImpactAssessmentPanel({
   isLoading: externalIsLoading,
   onRunAssessment: externalOnRunAssessment,
 }: ImpactAssessmentPanelProps) {
+  const { t } = useTranslation(impactAssessmentPanel_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const [expandedLevels, setExpandedLevels] = useState<Set<number>>(new Set())
   const [addedToChangeOrder, setAddedToChangeOrder] = useState<Set<string>>(
     new Set(),
@@ -525,28 +557,24 @@ export function ImpactAssessmentPanel({
         })
       } catch (err: any) {
         const message =
-          err?.data?.error ??
-          err?.message ??
-          'Failed to add to the change order'
+          err?.data?.error ?? err?.message ?? t('failedAddToChangeOrder')
         setAddToChangeOrderErrors((prev) => ({ ...prev, [nodeKey]: message }))
       }
     },
-    [changeOrderId],
+    [changeOrderId, t],
   )
 
   if (!impactData && !isLoading) {
     return (
       <Card>
         <CardHeader>
-          <CardTitle>Impact Assessment</CardTitle>
+          <CardTitle>{t('title')}</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="text-center py-8">
             <AlertTriangle className="h-12 w-12 mx-auto text-fg-subtle mb-4" />
-            <p className="text-fg-muted mb-4">
-              Impact assessment has not been run yet
-            </p>
-            <Button onClick={handleRunAssessment}>Run Impact Assessment</Button>
+            <p className="text-fg-muted mb-4">{t('notRun')}</p>
+            <Button onClick={handleRunAssessment}>{t('runAssessment')}</Button>
           </div>
         </CardContent>
       </Card>
@@ -557,12 +585,12 @@ export function ImpactAssessmentPanel({
     return (
       <Card>
         <CardHeader>
-          <CardTitle>Impact Assessment</CardTitle>
+          <CardTitle>{t('title')}</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="text-center py-8">
             <Loader2 className="h-12 w-12 mx-auto text-fg-subtle mb-4 animate-spin" />
-            <p className="text-fg-muted">Analyzing impact...</p>
+            <p className="text-fg-muted">{t('analyzing')}</p>
           </div>
         </CardContent>
       </Card>
@@ -591,9 +619,9 @@ export function ImpactAssessmentPanel({
       <Card>
         <CardHeader>
           <div className="flex items-center justify-between">
-            <CardTitle>Impact Assessment Summary</CardTitle>
+            <CardTitle>{t('summaryTitle')}</CardTitle>
             <Button variant="outline" size="sm" onClick={handleRunAssessment}>
-              Refresh Assessment
+              {t('refreshAssessment')}
             </Button>
           </div>
         </CardHeader>
@@ -603,29 +631,37 @@ export function ImpactAssessmentPanel({
               <div className="text-2xl font-bold">
                 {impactData.totalImpactedItems}
               </div>
-              <div className="text-sm text-fg-muted">Total Impacted Items</div>
+              <div className="text-sm text-fg-muted">
+                {t('totalImpactedItems')}
+              </div>
             </div>
             <div className="p-4 border rounded-lg">
               <div className="text-2xl font-bold">
                 {impactData.whereUsed.length}
               </div>
-              <div className="text-sm text-fg-muted">Where-Used Assemblies</div>
+              <div className="text-sm text-fg-muted">
+                {t('whereUsedAssemblies')}
+              </div>
             </div>
             <div className="p-4 border rounded-lg">
               <div className="text-2xl font-bold">{impactData.maxDepth}</div>
-              <div className="text-sm text-fg-muted">Max BOM Depth</div>
+              <div className="text-sm text-fg-muted">{t('maxBomDepth')}</div>
             </div>
             <div className="p-4 border rounded-lg">
               <div className="text-2xl font-bold">
                 {impactData.risks.length}
               </div>
-              <div className="text-sm text-fg-muted">Identified Risks</div>
+              <div className="text-sm text-fg-muted">
+                {t('identifiedRisks')}
+              </div>
             </div>
             <div className="p-4 border rounded-lg">
               <div className="text-2xl font-bold">
                 {impactData.crossDesignImpacts?.length ?? 0}
               </div>
-              <div className="text-sm text-fg-muted">External Designs</div>
+              <div className="text-sm text-fg-muted">
+                {t('externalDesigns')}
+              </div>
             </div>
           </div>
         </CardContent>
@@ -635,12 +671,27 @@ export function ImpactAssessmentPanel({
       {impactData.risks.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle>Identified Risks</CardTitle>
+            <CardTitle>{t('identifiedRisks')}</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="space-y-3">
               {impactData.risks.map((risk, idx) => {
                 const Icon = riskCategoryIcons[risk.category] || AlertCircle
+                const severityLabels: Record<string, string> = {
+                  low: tc('low'),
+                  medium: tc('medium'),
+                  high: tc('high'),
+                  critical: tc('critical'),
+                }
+                const categoryLabels: Record<string, string> = {
+                  production: t('categoryProduction'),
+                  compliance: t('categoryCompliance'),
+                  schedule: t('categorySchedule'),
+                  quality: t('categoryQuality'),
+                  cost: t('categoryCost'),
+                  inventory: t('categoryInventory'),
+                  'cross-design': t('categoryCrossDesign'),
+                }
                 return (
                   <div
                     key={idx}
@@ -650,27 +701,27 @@ export function ImpactAssessmentPanel({
                     <div className="flex-1">
                       <div className="flex items-center gap-2 mb-1">
                         <Badge variant={riskSeverityColors[risk.severity]}>
-                          {risk.severity}
+                          {severityLabels[risk.severity] ?? risk.severity}
                         </Badge>
-                        <span className="text-sm text-fg-muted capitalize">
-                          {risk.category}
+                        <span className="text-sm text-fg-muted">
+                          {categoryLabels[risk.category] ?? risk.category}
                         </span>
                         {risk.requiresAcknowledgement && (
                           <Badge variant="destructive" className="text-xs">
-                            Requires Acknowledgement
+                            {t('requiresAcknowledgement')}
                           </Badge>
                         )}
                       </div>
                       <p className="text-sm">{risk.description}</p>
                       {risk.mitigation && (
                         <p className="text-sm text-fg-muted mt-2">
-                          <strong>Mitigation:</strong> {risk.mitigation}
+                          <strong>{t('mitigation')}</strong> {risk.mitigation}
                         </p>
                       )}
                       {risk.affectedItems && risk.affectedItems.length > 0 && (
                         <div className="mt-2 flex flex-wrap items-center gap-1">
                           <span className="text-xs text-fg-muted mr-1">
-                            Affected Parts:
+                            {t('affectedParts')}
                           </span>
                           {risk.affectedItems
                             .slice(0, 5)
@@ -685,7 +736,9 @@ export function ImpactAssessmentPanel({
                             ))}
                           {risk.affectedItems.length > 5 && (
                             <Badge variant="secondary" className="text-xs">
-                              +{risk.affectedItems.length - 5} more
+                              {t('more', {
+                                count: risk.affectedItems.length - 5,
+                              })}
                             </Badge>
                           )}
                         </div>
@@ -715,7 +768,7 @@ export function ImpactAssessmentPanel({
       {impactData.whereUsed.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle>Where-Used Impact</CardTitle>
+            <CardTitle>{t('whereUsedImpact')}</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="space-y-2">
@@ -724,7 +777,10 @@ export function ImpactAssessmentPanel({
                 .map(([depth, nodes]) => (
                   <div key={depth} className="space-y-1">
                     <div className="text-sm font-medium text-fg-muted mb-2">
-                      Level {depth} ({nodes.length} items)
+                      {t('levelItems', {
+                        level: depth,
+                        count: nodes.length,
+                      })}
                     </div>
                     <div className="space-y-1 ml-4">
                       {(expandedLevels.has(parseInt(depth))
@@ -772,7 +828,7 @@ export function ImpactAssessmentPanel({
                             {node.sourceAffectedItems &&
                               node.sourceAffectedItems.length > 0 && (
                                 <div className="flex items-center gap-1 text-xs text-fg-muted ml-1">
-                                  <span>Contains:</span>
+                                  <span>{t('contains')}</span>
                                   {node.sourceAffectedItems.map((src) => (
                                     <Badge
                                       key={src.affectedItemId}
@@ -791,13 +847,12 @@ export function ImpactAssessmentPanel({
                             {node.recommendation === 'revise' && (
                               <div className="flex items-center gap-2 ml-1">
                                 <span className="text-xs text-warning-fg">
-                                  Released assembly — consider revising to
-                                  incorporate changes
+                                  {t('considerRevise')}
                                 </span>
                                 {isAdded ? (
                                   <span className="flex items-center gap-1 text-xs text-success-fg">
                                     <Check className="h-3 w-3" />
-                                    Added to ECO
+                                    {t('addedToEco')}
                                   </span>
                                 ) : (
                                   <Button
@@ -807,7 +862,7 @@ export function ImpactAssessmentPanel({
                                     onClick={() => handleAddToChangeOrder(node)}
                                   >
                                     <Plus className="h-3 w-3 mr-1" />
-                                    Add to ECO
+                                    {t('addToEco')}
                                   </Button>
                                 )}
                                 {error && (
@@ -837,8 +892,8 @@ export function ImpactAssessmentPanel({
                           className="text-sm text-accent-fg hover:text-accent-fg text-center py-2 w-full"
                         >
                           {expandedLevels.has(parseInt(depth))
-                            ? 'Show less'
-                            : `+ ${nodes.length - 10} more at this level`}
+                            ? t('showLess')
+                            : t('moreAtLevel', { count: nodes.length - 10 })}
                         </button>
                       )}
                     </div>
@@ -856,7 +911,7 @@ export function ImpactAssessmentPanel({
             <CardTitle>
               <div className="flex items-center gap-2">
                 <AlertCircle className="h-5 w-5 text-warning-fg" />
-                Conflicting Change Orders
+                {t('conflictingChangeOrders')}
               </div>
             </CardTitle>
           </CardHeader>
@@ -870,11 +925,11 @@ export function ImpactAssessmentPanel({
                   <div>
                     <span className="font-medium">{change.itemNumber}</span>
                     <span className="text-sm text-fg-muted ml-2">
-                      State: {change.state}
+                      {t('statePrefix', { state: change.state })}
                     </span>
                   </div>
                   <Button variant="outline" size="sm">
-                    View
+                    {tc('view')}
                   </Button>
                 </div>
               ))}
@@ -888,12 +943,16 @@ export function ImpactAssessmentPanel({
         <Card>
           <CardHeader>
             <CardTitle>
-              Impacted Documents ({impactData.documents.length})
+              {t('impactedDocuments', {
+                count: impactData.documents.length,
+              })}
             </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="text-sm text-fg-muted">
-              {impactData.documents.length} documents may require updates
+              {t('documentsMayRequireUpdates', {
+                count: impactData.documents.length,
+              })}
             </div>
           </CardContent>
         </Card>

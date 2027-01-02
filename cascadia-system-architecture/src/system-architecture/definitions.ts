@@ -17,6 +17,7 @@
  * a release or a checkout that meets such a row has to know its type.
  */
 
+import type {} from './item-types.i18n'
 import { registerPermissionResource } from '@cascadia/commons/auth/permissions'
 import { registerItemTypeDefinition } from '@cascadia/commons/items/item-type-definitions'
 import { registerNumberingScheme } from '@cascadia/commons/items/numbering/schemes'
@@ -30,6 +31,7 @@ import {
   DECOMPOSES_RELATIONSHIP,
   REALIZED_BY_RELATIONSHIP,
 } from './relationships'
+import { ItemTypeText } from '@/items/item-type-text'
 import {
   interfaceItemSchema,
   interfaceRelationships,
@@ -68,6 +70,11 @@ export const SYSTEM_ARCHITECTURE_LIFECYCLE_IDS = {
 /** The edge family the graph draws the architecture's own edges in. */
 export const ARCHITECTURE_EDGE_FAMILY = 'architecture'
 
+export const SYSTEM_ARCHITECTURE_ITEM_TYPES = [
+  'SystemElement',
+  'Interface',
+] as const
+
 let done = false
 
 /** Declare the module to core. Idempotent. */
@@ -80,7 +87,7 @@ export function defineSystemArchitecture(): void {
     label: 'System Architecture',
     description:
       'Systems engineering: system elements, interfaces, the architecture diagram and SysML exchange.',
-    itemTypes: ['SystemElement', 'Interface'],
+    itemTypes: [...SYSTEM_ARCHITECTURE_ITEM_TYPES],
     // No API paths: a deployment without the module never mounts its routes,
     // so there is nothing for the server's gate to refuse.
     apiPrefixes: [],
@@ -105,8 +112,14 @@ export function defineSystemArchitecture(): void {
     name: 'SystemElement',
     resource: 'system_elements',
     detailPath: '/system-elements',
-    label: 'System Element',
-    pluralLabel: 'System Elements',
+    label: ItemTypeText(
+      'modules.systemArchitecture.itemTypes',
+      'SystemElement',
+    ),
+    description: ItemTypeText(
+      'modules.systemArchitecture.itemTypes.description',
+      'SystemElement',
+    ),
     icon: 'Network',
     schema: systemElementSchema,
     lifecycleDefinitionId: SYSTEM_ARCHITECTURE_LIFECYCLE_IDS.systemElement,
@@ -121,8 +134,11 @@ export function defineSystemArchitecture(): void {
     name: 'Interface',
     resource: 'system_elements',
     detailPath: '/interfaces',
-    label: 'Interface',
-    pluralLabel: 'Interfaces',
+    label: ItemTypeText('modules.systemArchitecture.itemTypes', 'Interface'),
+    description: ItemTypeText(
+      'modules.systemArchitecture.itemTypes.description',
+      'Interface',
+    ),
     icon: 'Cable',
     schema: interfaceItemSchema,
     lifecycleDefinitionId: SYSTEM_ARCHITECTURE_LIFECYCLE_IDS.interface,

@@ -2,14 +2,17 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { useCallback, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { DEFAULT_ANNOTATION_COLOR } from '@cascadia/commons/vault/annotations'
+import { useFileMarkup_i18n_namespace } from './useFileMarkup.i18n'
 import type {
   AnnotationGeometry,
   FileAnnotation,
 } from '@cascadia/commons/vault/annotations'
 import type { AnnotationTool } from '@/components/vault/PdfAnnotationLayer'
 import type { PdfMarkupBinding } from '@/components/vault/PdfViewer'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   Button,
   Dialog,
@@ -63,6 +66,8 @@ export function useFileMarkup({
   markup: PdfMarkupBinding
   markupDialog: React.ReactNode
 } {
+  const { t } = useTranslation(useFileMarkup_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { handleError } = useErrorHandler()
   const invalidate = useInvalidateResources()
 
@@ -74,10 +79,16 @@ export function useFileMarkup({
   const { data: annotations = [] } = useQuery(fileAnnotationsQuery(fileId))
 
   const reportFailure = useCallback(
-    (action: string, error: unknown) => {
-      handleError(error, { title: `Could not ${action} markup` })
+    (action: 'add' | 'update' | 'delete', error: unknown) => {
+      const titleKey =
+        action === 'add'
+          ? 'addFailed'
+          : action === 'update'
+            ? 'updateFailed'
+            : 'deleteFailed'
+      handleError(error, { title: t(titleKey) })
     },
-    [handleError],
+    [handleError, t],
   )
 
   const save = useCallback(
@@ -104,12 +115,11 @@ export function useFileMarkup({
       if (geometry.kind === 'note' || geometry.kind === 'text') {
         draftRef.current = ''
         setPending({
-          title:
-            geometry.kind === 'note' ? 'Add a comment' : 'Add a text label',
+          title: geometry.kind === 'note' ? t('addComment') : t('addTextLabel'),
           description:
             geometry.kind === 'note'
-              ? 'Pinned to the point you clicked.'
-              : 'Drawn onto the page at the point you clicked.',
+              ? t('commentDescription')
+              : t('textLabelDescription'),
           value: '',
           commit: (contents) => void save(pageNumber, geometry, contents),
         })
@@ -130,8 +140,8 @@ export function useFileMarkup({
 
       draftRef.current = annotation.contents ?? ''
       setPending({
-        title: 'Edit markup',
-        description: 'Clear the text and save to leave it blank.',
+        title: t('editMarkup'),
+        description: t('editDescription'),
         value: annotation.contents ?? '',
         commit: (contents) => {
           if (contents === annotation.contents) return
@@ -149,7 +159,7 @@ export function useFileMarkup({
         },
       })
     },
-    [canAnnotate, currentUserId, fileId, invalidate, reportFailure],
+    [canAnnotate, currentUserId, fileId, invalidate, reportFailure, t],
   )
 
   const onDelete = useCallback(
@@ -184,7 +194,7 @@ export function useFileMarkup({
     >
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{pending?.title ?? 'Markup'}</DialogTitle>
+          <DialogTitle>{pending?.title ?? tc('markup')}</DialogTitle>
           <DialogDescription>{pending?.description}</DialogDescription>
         </DialogHeader>
         <Textarea
@@ -194,11 +204,11 @@ export function useFileMarkup({
           onChange={(event) => {
             draftRef.current = event.target.value
           }}
-          placeholder="Type here"
+          placeholder={tc('typeHere')}
         />
         <DialogFooter>
           <Button variant="outline" onClick={() => setPending(null)}>
-            Cancel
+            {tc('cancel')}
           </Button>
           <Button
             onClick={() => {
@@ -209,7 +219,7 @@ export function useFileMarkup({
               setPending(null)
             }}
           >
-            Save
+            {tc('save')}
           </Button>
         </DialogFooter>
       </DialogContent>

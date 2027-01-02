@@ -3,6 +3,7 @@
 
 import { useCallback, useMemo } from 'react'
 import { AlertTriangle, ArrowRight, Check, Info, Sparkles } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import {
   BOM_FIELDS,
   checkRequiredFieldsMapped,
@@ -12,6 +13,8 @@ import {
   getUnmappedColumns,
   updateMapping,
 } from '@cascadia/commons/import'
+import { assert } from '@cascadia/commons/types/assert'
+import { columnMappingStep_i18n_namespace } from './ColumnMappingStep.i18n'
 import type {
   ColumnMapping,
   ImportItemType,
@@ -28,6 +31,7 @@ import {
 } from '@/components/ui/Select'
 import { Badge } from '@/components/ui'
 import { cn } from '@/utils'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   Table,
   TableBody,
@@ -44,6 +48,14 @@ interface ColumnMappingStepProps {
   onMappingsChange: (mappings: Array<ColumnMapping>) => void
 }
 
+function formatEnumValues(values: Array<string> | undefined): string {
+  assert(
+    values !== undefined,
+    'An import enum field config always declares its allowed values.',
+  )
+  return values.join(', ')
+}
+
 /**
  * Step 3: Map source columns to target fields.
  */
@@ -53,6 +65,8 @@ export function ColumnMappingStep({
   mappings,
   onMappingsChange,
 }: ColumnMappingStepProps) {
+  const { t } = useTranslation(columnMappingStep_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const config = getImportConfig(itemType)
   const itemFields = getFieldsForType(itemType)
 
@@ -120,10 +134,8 @@ export function ColumnMappingStep({
   return (
     <div className="space-y-6">
       <div className="text-center mb-6">
-        <h3 className="text-lg font-semibold text-fg">Map columns to fields</h3>
-        <p className="text-sm text-fg-secondary mt-1">
-          Review auto-detected mappings and adjust as needed
-        </p>
+        <h3 className="text-lg font-semibold text-fg">{t('heading')}</h3>
+        <p className="text-sm text-fg-secondary mt-1">{t('subheading')}</p>
       </div>
 
       {/* Stats */}
@@ -131,12 +143,14 @@ export function ColumnMappingStep({
         <div className="flex items-center gap-2">
           <Sparkles className="h-4 w-4 text-accent-fg" />
           <span className="text-fg-secondary">
-            {stats.autoDetected} auto-detected
+            {t('autoDetected', { count: stats.autoDetected })}
           </span>
         </div>
         <div className="flex items-center gap-2">
           <Check className="h-4 w-4 text-success-fg" />
-          <span className="text-fg-secondary">{stats.totalMapped} mapped</span>
+          <span className="text-fg-secondary">
+            {t('mapped', { count: stats.totalMapped })}
+          </span>
         </div>
       </div>
 
@@ -146,7 +160,7 @@ export function ColumnMappingStep({
           <div className="flex items-center gap-2">
             <AlertTriangle className="h-4 w-4 text-warning-fg" />
             <span className="text-sm text-warning-fg">
-              Required fields not mapped: {missingFields.join(', ')}
+              {t('requiredNotMapped', { fields: missingFields.join(', ') })}
             </span>
           </div>
         </div>
@@ -159,9 +173,9 @@ export function ColumnMappingStep({
             <Info className="h-4 w-4 text-accent-fg mt-0.5" />
             <div>
               <span className="text-sm text-accent-fg">
-                {unmappedForAttributes.length} unmapped column
-                {unmappedForAttributes.length > 1 ? 's' : ''} will become custom
-                attributes:
+                {t('unmappedWillBecome', {
+                  count: unmappedForAttributes.length,
+                })}
               </span>
               <div className="flex flex-wrap gap-1 mt-2">
                 {unmappedForAttributes.map(({ sourceColumn, attributeKey }) => (
@@ -184,10 +198,10 @@ export function ColumnMappingStep({
         <Table scrollContainer={false}>
           <TableHeader className="sticky top-0 z-10">
             <TableRow>
-              <TableHead className="w-1/3">Source Column</TableHead>
+              <TableHead className="w-1/3">{t('sourceColumn')}</TableHead>
               <TableHead className="w-10"></TableHead>
-              <TableHead className="w-1/3">Target Field</TableHead>
-              <TableHead>Sample Data</TableHead>
+              <TableHead className="w-1/3">{t('targetField')}</TableHead>
+              <TableHead>{t('sampleData')}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -214,7 +228,7 @@ export function ColumnMappingStep({
                       {mapping.confidence >= 0.8 && mapping.targetField && (
                         <Badge variant="secondary" className="text-xs">
                           <Sparkles className="h-3 w-3 mr-1" />
-                          Auto
+                          {t('autoBadge')}
                         </Badge>
                       )}
                     </div>
@@ -230,7 +244,7 @@ export function ColumnMappingStep({
                       }
                     >
                       <SelectTrigger
-                        aria-label="Target field"
+                        aria-label={t('targetFieldAria')}
                         className={cn(
                           'w-full',
                           !mapping.targetField && 'text-fg-subtle',
@@ -241,12 +255,14 @@ export function ColumnMappingStep({
                       <SelectContent>
                         <SelectItem value="skip">
                           <span className="text-fg-subtle">
-                            Skip this column
+                            {t('skipColumn')}
                           </span>
                         </SelectItem>
                         <SelectGroup>
                           <SelectLabel>
-                            {config.singularLabel} Fields
+                            {t('fieldsLabel', {
+                              itemType: config.singularLabel,
+                            })}
                           </SelectLabel>
                           {availableItemFields.map((field) => (
                             <SelectItem key={field.field} value={field.field}>
@@ -257,12 +273,12 @@ export function ColumnMappingStep({
                                     variant="destructive"
                                     className="text-xs"
                                   >
-                                    Required
+                                    {tc('required')}
                                   </Badge>
                                 )}
                                 {field.autoGenerate && (
                                   <Badge variant="outline" className="text-xs">
-                                    Auto
+                                    {t('autoBadge')}
                                   </Badge>
                                 )}
                               </div>
@@ -271,7 +287,7 @@ export function ColumnMappingStep({
                         </SelectGroup>
                         {config.supportsBom && bomFields.length > 0 && (
                           <SelectGroup>
-                            <SelectLabel>BOM Fields</SelectLabel>
+                            <SelectLabel>{t('bomFields')}</SelectLabel>
                             {bomFields.map((field) => (
                               <SelectItem key={field.field} value={field.field}>
                                 <div className="flex items-center gap-2">
@@ -291,7 +307,9 @@ export function ColumnMappingStep({
                     {fieldConfig?.type === 'enum' &&
                       sampleValue !== undefined && (
                         <span className="text-xs text-fg-subtle">
-                          Expected: {fieldConfig.enumValues?.join(', ')}
+                          {t('expected', {
+                            values: formatEnumValues(fieldConfig.enumValues),
+                          })}
                         </span>
                       )}
                   </TableCell>
@@ -304,19 +322,19 @@ export function ColumnMappingStep({
 
       {/* Field Legend */}
       <div className="text-sm text-fg-secondary">
-        <p className="font-medium mb-2">Field types:</p>
+        <p className="font-medium mb-2">{t('fieldTypes')}</p>
         <div className="flex flex-wrap gap-4">
           <div className="flex items-center gap-2">
             <Badge variant="destructive" className="text-xs">
-              Required
+              {tc('required')}
             </Badge>
-            <span>Must be mapped</span>
+            <span>{t('mustBeMapped')}</span>
           </div>
           <div className="flex items-center gap-2">
             <Badge variant="outline" className="text-xs">
-              Auto
+              {t('autoBadge')}
             </Badge>
-            <span>Auto-generated if not provided</span>
+            <span>{t('autoGenerated')}</span>
           </div>
         </div>
       </div>

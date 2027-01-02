@@ -4,9 +4,12 @@
 import { memo } from 'react'
 import { Handle, Position } from '@xyflow/react'
 import { Circle, Edit2, Flag, Play, Trash2 } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { stateNode_i18n_namespace } from './StateNode.i18n'
 import type { Node, NodeProps } from '@xyflow/react'
 import type { LifecycleState } from '@cascadia/commons/lifecycles/types'
 import { Badge } from '@/components/ui/Badge'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 interface StateNodeData extends Record<string, unknown> {
   state: LifecycleState
@@ -92,6 +95,8 @@ function getColorClasses(color?: string) {
 }
 
 function StateNodeComponent({ data, selected }: NodeProps<StateNodeType>) {
+  const { t } = useTranslation(stateNode_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { state, isCurrent, onEdit, onDelete, hideHandles } = data
   const colors = getColorClasses(state.color)
 
@@ -131,12 +136,12 @@ function StateNodeComponent({ data, selected }: NodeProps<StateNodeType>) {
         <div className="flex items-center justify-between mb-1">
           <div className="flex items-center gap-1">
             {state.isInitial && (
-              <span className="text-success-fg" title="Initial State">
+              <span className="text-success-fg" title={t('initialState')}>
                 <Play className="h-3 w-3" />
               </span>
             )}
             {state.isFinal && (
-              <span className="text-danger-fg" title="Final State">
+              <span className="text-danger-fg" title={t('finalState')}>
                 <Flag className="h-3 w-3" />
               </span>
             )}
@@ -147,9 +152,9 @@ function StateNodeComponent({ data, selected }: NodeProps<StateNodeType>) {
               <Badge
                 variant="default"
                 className="px-1.5 py-0 text-[10px]"
-                title="The state this item is in now"
+                title={t('currentStateTitle')}
               >
-                Current
+                {tc('current')}
               </Badge>
             )}
           </div>
@@ -164,7 +169,7 @@ function StateNodeComponent({ data, selected }: NodeProps<StateNodeType>) {
                   onEdit(state)
                 }}
                 className="p-1 rounded hover:bg-white/50 dark:hover:bg-black/20 text-fg-muted hover:text-accent-fg"
-                title="Edit state"
+                title={t('editState')}
               >
                 <Edit2 className="h-3 w-3" />
               </button>
@@ -177,7 +182,7 @@ function StateNodeComponent({ data, selected }: NodeProps<StateNodeType>) {
                   onDelete(state.id)
                 }}
                 className="p-1 rounded hover:bg-white/50 dark:hover:bg-black/20 text-fg-muted hover:text-danger-fg"
-                title="Delete state"
+                title={t('deleteState')}
               >
                 <Trash2 className="h-3 w-3" />
               </button>

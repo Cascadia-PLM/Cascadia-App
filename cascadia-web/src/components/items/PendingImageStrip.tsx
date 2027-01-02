@@ -2,8 +2,11 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Image as ImageIcon, X } from 'lucide-react'
+import { pendingImageStrip_i18n_namespace } from './PendingImageStrip.i18n'
 import { Badge, Button } from '@/components/ui'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 interface PendingImageStripProps {
   files: Array<File>
@@ -16,6 +19,8 @@ interface PendingImageStripProps {
  * becomes the item's thumbnail.
  */
 export function PendingImageStrip({ files, onRemove }: PendingImageStripProps) {
+  const { t } = useTranslation(pendingImageStrip_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const previews = useObjectUrls(files)
   if (files.length === 0) return null
 
@@ -26,9 +31,7 @@ export function PendingImageStrip({ files, onRemove }: PendingImageStripProps) {
     >
       <div className="flex items-center gap-2 text-sm text-fg-secondary">
         <ImageIcon className="h-4 w-4" />
-        <span>
-          Attached when you save — the first image becomes the thumbnail.
-        </span>
+        <span>{t('attachedNotice')}</span>
       </div>
       <ul className="flex flex-wrap gap-2">
         {files.map((file, index) => (
@@ -48,7 +51,7 @@ export function PendingImageStrip({ files, onRemove }: PendingImageStripProps) {
             </span>
             {index === 0 && (
               <Badge variant="outline" className="text-[10px]">
-                Thumbnail
+                {tc('thumbnail')}
               </Badge>
             )}
             <Button
@@ -56,7 +59,7 @@ export function PendingImageStrip({ files, onRemove }: PendingImageStripProps) {
               variant="ghost"
               size="icon"
               className="h-6 w-6"
-              aria-label={`Remove ${file.name}`}
+              aria-label={tc('removeItem', { item: file.name })}
               onClick={() => onRemove(index)}
             >
               <X className="h-3 w-3" />

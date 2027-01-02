@@ -2,6 +2,8 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { MoreVertical, RotateCcw, SkipForward, Trash2 } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { eventConsumersTable_i18n_namespace } from './EventConsumersTable.i18n'
 import type { DataGridColumn, Row } from '@/components/ui'
 import type { EventConsumerStatus } from '@/query'
 import { Badge, Button, DataGrid } from '@/components/ui'
@@ -12,6 +14,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/DropdownMenu'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 export interface EventConsumersTableProps {
   consumers: Array<EventConsumerStatus>
@@ -55,14 +58,16 @@ export function EventConsumersTable({
   onViewError,
   busyId = null,
 }: EventConsumersTableProps) {
+  const { t } = useTranslation(eventConsumersTable_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const columns: Array<DataGridColumn<EventConsumerStatus>> = [
     {
       id: 'id',
-      header: 'Consumer',
+      header: t('consumer'),
       accessorKey: 'id',
       enableFiltering: true,
       filterType: 'text',
-      filterPlaceholder: 'Filter by id...',
+      filterPlaceholder: t('filterById'),
       cell: ({ getValue }) => (
         <span className="font-mono text-sm text-fg-secondary">
           {getValue() as string}
@@ -71,7 +76,7 @@ export function EventConsumersTable({
     },
     {
       id: 'state',
-      header: 'State',
+      header: tc('lifecycleState'),
       accessorFn: (row) =>
         row.abandonedAt
           ? 'abandoned'
@@ -85,43 +90,38 @@ export function EventConsumersTable({
       enableFiltering: true,
       filterType: 'multiSelect',
       filterOptions: [
-        { label: 'Current', value: 'current' },
-        { label: 'Behind', value: 'behind' },
-        { label: 'Retrying', value: 'retrying' },
-        { label: 'Parked', value: 'parked' },
-        { label: 'Abandoned', value: 'abandoned' },
+        { label: tc('current'), value: 'current' },
+        { label: t('filterBehind'), value: 'behind' },
+        { label: t('filterRetrying'), value: 'retrying' },
+        { label: t('filterParked'), value: 'parked' },
+        { label: t('filterAbandoned'), value: 'abandoned' },
       ],
       cell: ({ getValue }) => {
         const state = getValue() as string
         if (state === 'abandoned') {
           return (
-            <Badge
-              variant="destructive"
-              title="Retention gave up waiting: this backlog is forfeit and the consumer must be re-registered"
-            >
-              abandoned
+            <Badge variant="destructive" title={t('abandonedTitle')}>
+              {t('badgeAbandoned')}
             </Badge>
           )
         }
         if (state === 'parked') {
           return (
-            <Badge
-              variant="destructive"
-              title="Stopped retrying after repeated failures — resume it, or skip the event it is stuck on"
-            >
-              parked
+            <Badge variant="destructive" title={t('parkedTitle')}>
+              {t('badgeParked')}
             </Badge>
           )
         }
         if (state === 'retrying')
-          return <Badge variant="warning">retrying</Badge>
-        if (state === 'behind') return <Badge variant="outline">behind</Badge>
-        return <Badge variant="success">current</Badge>
+          return <Badge variant="warning">{t('badgeRetrying')}</Badge>
+        if (state === 'behind')
+          return <Badge variant="outline">{t('badgeBehind')}</Badge>
+        return <Badge variant="success">{t('badgeCurrent')}</Badge>
       },
     },
     {
       id: 'lag',
-      header: 'Lag',
+      header: t('lag'),
       accessorKey: 'lag',
       cell: ({ getValue }) => {
         const lag = getValue() as number
@@ -138,7 +138,7 @@ export function EventConsumersTable({
     },
     {
       id: 'cursor',
-      header: 'Cursor',
+      header: t('cursor'),
       accessorKey: 'lastSeq',
       cell: ({ getValue }) => (
         <span className="font-mono text-xs text-fg-muted">
@@ -149,7 +149,7 @@ export function EventConsumersTable({
     },
     {
       id: 'failures',
-      header: 'Failures',
+      header: tc('failures'),
       accessorKey: 'failureCount',
       cell: ({ row }) => {
         const consumer = row.original
@@ -163,14 +163,14 @@ export function EventConsumersTable({
             className="h-auto p-0 text-danger-fg"
             onClick={() => onViewError(consumer)}
           >
-            {consumer.failureCount} — see error
+            {t('seeError', { count: consumer.failureCount })}
           </Button>
         )
       },
     },
     {
       id: 'updatedAt',
-      header: 'Last progress',
+      header: t('lastProgress'),
       accessorKey: 'updatedAt',
       cell: ({ getValue }) => (
         <span className="text-xs text-fg-muted">
@@ -180,7 +180,7 @@ export function EventConsumersTable({
     },
     {
       id: 'registeredHere',
-      header: 'Polled by',
+      header: t('polledBy'),
       accessorKey: 'registeredHere',
       cell: ({ getValue }) => {
         const here = getValue() as boolean
@@ -190,13 +190,9 @@ export function EventConsumersTable({
         return (
           <span
             className="text-xs text-fg-muted"
-            title={
-              here
-                ? 'This process registers the consumer and polls it'
-                : 'Registered in another process — the jobs worker, for the relay and the webhook dispatcher. The usual reading, not a fault.'
-            }
+            title={here ? t('thisProcessTitle') : t('elsewhereTitle')}
           >
-            {here ? 'this process' : 'elsewhere'}
+            {here ? t('thisProcess') : t('elsewhere')}
           </span>
         )
       },
@@ -215,7 +211,7 @@ export function EventConsumersTable({
             disabled={busyId === consumer.id}
           >
             <MoreVertical className="h-4 w-4" />
-            <span className="sr-only">Open menu</span>
+            <span className="sr-only">{tc('openMenu')}</span>
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
@@ -226,7 +222,7 @@ export function EventConsumersTable({
             disabled={consumer.abandonedAt !== null}
           >
             <RotateCcw className="mr-2 h-4 w-4" />
-            Resume
+            {t('resume')}
           </DropdownMenuItem>
           <DropdownMenuItem
             onClick={() => onSkip(consumer)}
@@ -235,7 +231,7 @@ export function EventConsumersTable({
             }
           >
             <SkipForward className="mr-2 h-4 w-4" />
-            Skip the failing event
+            {t('skipEvent')}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem
@@ -243,7 +239,7 @@ export function EventConsumersTable({
             className={DESTRUCTIVE_ITEM}
           >
             <Trash2 className="mr-2 h-4 w-4" />
-            Forget this cursor
+            {t('forgetCursor')}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -257,8 +253,8 @@ export function EventConsumersTable({
       getRowId={(consumer) => consumer.id}
       enableRowActions={true}
       renderRowActions={renderRowActions}
-      emptyMessage="No consumer has a cursor yet"
-      emptyDescription="A cursor row appears the first time a consumer runs."
+      emptyMessage={t('emptyMessage')}
+      emptyDescription={t('emptyDescription')}
     />
   )
 }

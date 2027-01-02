@@ -2,12 +2,14 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { MergeView } from '@codemirror/merge'
 import { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { basicSetup } from 'codemirror'
 import { oneDark } from '@codemirror/theme-one-dark'
 import { languageFor } from './language'
+import { sourceDiffDialog_i18n_namespace } from './SourceDiffDialog.i18n'
 import type { Extension } from '@codemirror/state'
 import {
   Dialog,
@@ -18,6 +20,7 @@ import {
 } from '@/components/ui'
 import { apiFetch } from '@/api/client'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 interface BlobResponse {
   blob: {
@@ -105,6 +108,8 @@ export function SourceDiffDialog({
   target: SourceDiffTarget | null
   onClose: () => void
 }) {
+  const { t } = useTranslation(sourceDiffDialog_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { handleError } = useErrorHandler()
   const [contents, setContents] = useState<{
     oldText: string
@@ -132,14 +137,14 @@ export function SourceDiffDialog({
       })
       .catch((error) => {
         if (!cancelled) {
-          handleError(error, { title: 'Failed to load diff' })
+          handleError(error, { title: t('loadFailed') })
           onClose()
         }
       })
     return () => {
       cancelled = true
     }
-  }, [target, handleError, onClose])
+  }, [target, handleError, onClose, t])
 
   return (
     <Dialog open={!!target} onOpenChange={(open) => !open && onClose()}>
@@ -149,16 +154,17 @@ export function SourceDiffDialog({
             {target?.path}
           </DialogTitle>
           <DialogDescription>
-            {target?.oldLabel ?? 'Before'} → {target?.newLabel ?? 'After'}
+            {target?.oldLabel ?? tc('before')} →{' '}
+            {target?.newLabel ?? tc('after')}
           </DialogDescription>
         </DialogHeader>
         {!contents ? (
           <div className="py-12 text-center text-sm text-fg-muted">
-            Loading diff...
+            {t('loadingDiff')}
           </div>
         ) : contents.binary ? (
           <div className="py-12 text-center text-sm text-fg-muted">
-            Binary file - line diff not available
+            {t('binaryDiffUnavailable')}
           </div>
         ) : (
           <SideBySideDiff

@@ -5,7 +5,10 @@ import {
   formatOptionText,
   formatPartDesignation,
 } from '@cascadia/commons/types/variants'
+import { exportBomTree_i18n_namespace } from './exportBomTree.i18n'
 import type { BOMTreeNode } from './types'
+import { i18n } from '@/i18n'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { downloadDatedCsv } from '@/utils/download'
 
 interface ExportOptions {
@@ -103,28 +106,30 @@ export function exportBomTreeToCsv(
     includeChangeOrderFields: includeChangeOrderFields = false,
   } = options
 
+  const t = i18n.getFixedT(null, exportBomTree_i18n_namespace)
+  const tc = i18n.getFixedT(null, common_i18n_namespace)
   const flattened = flattenBomTree(nodes)
 
   // Build headers
-  const headers = [
-    'Level',
-    'Item Number',
-    'Designation',
-    'Name',
-    'Revision',
-    'State',
-    'Type',
-    'Quantity',
-    'Find Number',
-    'Reference Designator',
-    'Option',
-    'Target Execution',
-    'Design',
-    'External',
+  const headers: Array<string> = [
+    tc('level'),
+    tc('itemNumber'),
+    t('designation'),
+    tc('name'),
+    tc('revision'),
+    tc('lifecycleState'),
+    tc('type'),
+    tc('quantity'),
+    t('findNumber'),
+    t('referenceDesignator'),
+    tc('option'),
+    t('targetExecution'),
+    tc('design'),
+    t('external'),
   ]
 
   if (includeChangeOrderFields) {
-    headers.push('In ECO', 'Change Action')
+    headers.push(t('inEco'), t('changeAction'))
   }
 
   // Build rows
@@ -143,11 +148,11 @@ export function exportBomTreeToCsv(
       node.option ?? '',
       node.targetMakeCode ?? '',
       node.designCode ?? '',
-      node.isExternal ? 'Yes' : '',
+      node.isExternal ? tc('yes') : '',
     ]
 
     if (includeChangeOrderFields) {
-      row.push(node.isInEco ? 'Yes' : '', node.changeAction ?? '')
+      row.push(node.isInEco ? tc('yes') : '', node.changeAction ?? '')
     }
 
     return row.map(escapeCSV)
@@ -179,16 +184,18 @@ export function exportAffectedItemsToCsv(
   }>,
   filename: string = 'affected-items',
 ): void {
+  const t = i18n.getFixedT(null, exportBomTree_i18n_namespace)
+  const tc = i18n.getFixedT(null, common_i18n_namespace)
   const headers = [
-    'Item Number',
-    'Name',
-    'Type',
-    'Design',
-    'Change Action',
-    'Current Revision',
-    'Current State',
-    'Target Revision',
-    'Target State',
+    tc('itemNumber'),
+    tc('name'),
+    tc('type'),
+    tc('design'),
+    t('changeAction'),
+    t('currentRevision'),
+    t('currentState'),
+    t('targetRevision'),
+    t('targetState'),
   ]
 
   const rows = items.map((item) => [

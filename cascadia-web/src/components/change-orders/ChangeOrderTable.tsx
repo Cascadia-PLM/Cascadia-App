@@ -4,6 +4,8 @@
 import { Link } from '@tanstack/react-router'
 import { useCallback } from 'react'
 import { AlertCircle, Edit, Eye, MoreVertical, Trash2 } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { changeOrderTable_i18n_namespace } from './ChangeOrderTable.i18n'
 import type { ChangeOrder } from '@cascadia/commons/items/types/change-order'
 import type { DataGridColumn, Row } from '@/components/ui'
 import type { ServerDataGridProps } from '@/hooks/useServerDataGrid'
@@ -21,6 +23,7 @@ import {
 } from '@/components/ui/ContextMenu'
 import { StateBadge } from '@/components/items/StateBadge'
 import { useLifecyclePhases } from '@/hooks/useLifecyclePhases'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 interface ChangeOrderTableProps {
   items: Array<ChangeOrder>
@@ -66,6 +69,14 @@ export function ChangeOrderTable({
   onDelete,
   grid,
 }: ChangeOrderTableProps) {
+  const { t } = useTranslation(changeOrderTable_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
+  const priorityLabels: Record<string, string> = {
+    low: tc('low'),
+    medium: tc('medium'),
+    high: tc('high'),
+    critical: tc('critical'),
+  }
   // State filter options and badges come from the ChangeOrder lifecycle's
   // configuration, not from a list in code
   const { data: lifecycle } = useLifecyclePhases('ChangeOrder')
@@ -90,11 +101,11 @@ export function ChangeOrderTable({
   const columns: Array<DataGridColumn<ChangeOrder>> = [
     {
       id: 'itemNumber',
-      header: 'CO Number',
+      header: t('coNumber'),
       accessorKey: 'itemNumber',
       enableFiltering: true,
       filterType: 'text',
-      filterPlaceholder: 'Search...',
+      filterPlaceholder: tc('searchPlaceholder'),
       cell: ({ row }) =>
         row.original.id ? (
           <Link
@@ -110,17 +121,17 @@ export function ChangeOrderTable({
     },
     {
       id: 'revision',
-      header: 'Rev',
+      header: tc('revision'),
       accessorKey: 'revision',
       enableSorting: true,
     },
     {
       id: 'name',
-      header: 'Name',
+      header: tc('name'),
       accessorKey: 'name',
       enableFiltering: true,
       filterType: 'text',
-      filterPlaceholder: 'Search...',
+      filterPlaceholder: tc('searchPlaceholder'),
       cell: ({ getValue }) => {
         const value = getValue() as string
         return (
@@ -132,7 +143,7 @@ export function ChangeOrderTable({
     },
     {
       id: 'changeType',
-      header: 'Type',
+      header: tc('type'),
       accessorKey: 'changeType',
       enableFiltering: true,
       filterType: 'multiSelect',
@@ -140,7 +151,7 @@ export function ChangeOrderTable({
         { label: 'ECO', value: 'ECO' },
         { label: 'ECN', value: 'ECN' },
         { label: 'MCO', value: 'MCO' },
-        { label: 'Deviation', value: 'Deviation' },
+        { label: t('deviation'), value: 'Deviation' },
       ],
       cell: ({ getValue }) => {
         const value = getValue() as string
@@ -151,25 +162,29 @@ export function ChangeOrderTable({
     },
     {
       id: 'priority',
-      header: 'Priority',
+      header: tc('priority'),
       accessorKey: 'priority',
       enableFiltering: true,
       filterType: 'multiSelect',
       filterOptions: [
-        { label: 'Low', value: 'low' },
-        { label: 'Medium', value: 'medium' },
-        { label: 'High', value: 'high' },
-        { label: 'Critical', value: 'critical' },
+        { label: tc('low'), value: 'low' },
+        { label: tc('medium'), value: 'medium' },
+        { label: tc('high'), value: 'high' },
+        { label: tc('critical'), value: 'critical' },
       ],
       cell: ({ getValue }) => {
         const value = getValue() as string | undefined
         if (!value) return null
-        return <Badge variant={priorityColors[value]}>{value}</Badge>
+        return (
+          <Badge variant={priorityColors[value]}>
+            {priorityLabels[value] ?? value}
+          </Badge>
+        )
       },
     },
     {
       id: 'state',
-      header: 'State',
+      header: tc('lifecycleState'),
       accessorKey: 'state',
       enableFiltering: true,
       filterType: 'multiSelect',
@@ -180,15 +195,15 @@ export function ChangeOrderTable({
     },
     {
       id: 'riskLevel',
-      header: 'Risk Level',
+      header: tc('riskLevel'),
       accessorKey: 'riskLevel',
       enableFiltering: true,
       filterType: 'multiSelect',
       filterOptions: [
-        { label: 'Low', value: 'low' },
-        { label: 'Medium', value: 'medium' },
-        { label: 'High', value: 'high' },
-        { label: 'Critical', value: 'critical' },
+        { label: tc('low'), value: 'low' },
+        { label: tc('medium'), value: 'medium' },
+        { label: tc('high'), value: 'high' },
+        { label: tc('critical'), value: 'critical' },
       ],
       cell: ({ getValue }) => {
         const value = getValue() as string | undefined
@@ -199,7 +214,9 @@ export function ChangeOrderTable({
             {(value === 'high' || value === 'critical') && (
               <AlertCircle className="h-4 w-4 text-danger-fg" />
             )}
-            <Badge variant={riskLevelColors[value]}>{value}</Badge>
+            <Badge variant={riskLevelColors[value]}>
+              {priorityLabels[value] ?? value}
+            </Badge>
           </div>
         )
       },
@@ -217,7 +234,7 @@ export function ChangeOrderTable({
         <DropdownMenuTrigger asChild>
           <Button size="icon-sm" variant="ghost">
             <MoreVertical className="h-4 w-4" />
-            <span className="sr-only">Open menu</span>
+            <span className="sr-only">{tc('openMenu')}</span>
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
@@ -225,14 +242,14 @@ export function ChangeOrderTable({
             <DropdownMenuItem asChild>
               <Link to="/change-orders/$id" params={{ id: co.id }}>
                 <Eye className="mr-2 h-4 w-4" />
-                View details
+                {tc('viewDetails')}
               </Link>
             </DropdownMenuItem>
           )}
           {onEdit && (
             <DropdownMenuItem onClick={() => onEdit(co)}>
               <Edit className="mr-2 h-4 w-4" />
-              Edit
+              {tc('edit')}
             </DropdownMenuItem>
           )}
           {canDelete && (
@@ -243,7 +260,7 @@ export function ChangeOrderTable({
                 className="text-danger-fg focus:text-danger-fg"
               >
                 <Trash2 className="mr-2 h-4 w-4" />
-                Delete
+                {tc('delete')}
               </DropdownMenuItem>
             </>
           )}
@@ -264,7 +281,7 @@ export function ChangeOrderTable({
           {onEdit && (
             <ContextMenuItem onClick={() => onEdit(co)}>
               <Edit className="mr-2 h-4 w-4" />
-              Edit
+              {tc('edit')}
             </ContextMenuItem>
           )}
           {canDelete && (
@@ -275,7 +292,7 @@ export function ChangeOrderTable({
                 className="text-danger-fg focus:text-danger-fg"
               >
                 <Trash2 className="mr-2 h-4 w-4" />
-                Delete
+                {tc('delete')}
               </ContextMenuItem>
             </>
           )}
@@ -300,8 +317,8 @@ export function ChangeOrderTable({
       enableContextMenu
       getRowUrl={getRowUrl}
       renderContextMenuItems={renderContextMenuItems}
-      emptyMessage="No change orders found"
-      emptyDescription="Create your first change order to get started"
+      emptyMessage={t('emptyMessage')}
+      emptyDescription={t('emptyDescription')}
       exportFilename="change-orders"
       {...grid}
     />

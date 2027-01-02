@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
+import { useTranslation } from 'react-i18next'
 
 import { useCallback, useMemo, useState } from 'react'
 import {
@@ -15,10 +16,12 @@ import {
   formatOptionText,
   formatPartDesignation,
 } from '@cascadia/commons/types/variants'
+import { relationshipTableView_i18n_namespace } from './TableView.i18n'
 import type { Row } from '@tanstack/react-table'
 import type { DataGridColumn } from '@/components/ui/DataGrid'
 import type { Relationship } from './types'
 import type { Make, OptionModel } from '@cascadia/commons/types/variants'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   Badge,
   Button,
@@ -77,6 +80,8 @@ export function TableView({
   onEdit: (relationship: Relationship) => void
   onRemove: (relationshipId: string) => void
 }) {
+  const { t } = useTranslation(relationshipTableView_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const isTypeExpanded = (type: string) => !collapsedTypes.has(type)
   const toggleType = onToggleType
   const handleAddToExistingType = onAddToType
@@ -127,7 +132,7 @@ export function TableView({
       texts.add(r.option ? formatOptionText(r.option) : '')
     }
     return [...texts].sort().map((text) => ({
-      label: text || 'Fixed',
+      label: text || t('fixed'),
       value: text || '__fixed__',
     }))
   }, [relationships])
@@ -148,19 +153,19 @@ export function TableView({
         <>
           <ContextMenuItem onClick={() => setEditingRelationship(row.original)}>
             <Pencil className="mr-2 h-4 w-4" />
-            Edit
+            {tc('edit')}
           </ContextMenuItem>
           <ContextMenuItem
             onClick={() => handleRemoveRelationship(row.original.id)}
             className="text-danger-fg focus:text-danger-fg"
           >
             <Trash2 className="mr-2 h-4 w-4" />
-            Remove
+            {tc('remove')}
           </ContextMenuItem>
         </>
       )
     },
-    [readOnly],
+    [readOnly, handleRemoveRelationship, setEditingRelationship, t],
   )
 
   // Table columns
@@ -168,7 +173,7 @@ export function TableView({
     () => [
       {
         id: 'findNumber',
-        header: 'Find #',
+        header: t('findNumber'),
         accessorFn: (row) => row.findNumber,
         enableSorting: true,
         enableFiltering: true,
@@ -181,12 +186,12 @@ export function TableView({
       },
       {
         id: 'itemNumber',
-        header: 'Item Number',
+        header: t('itemNumber'),
         accessorFn: (row) => row.targetItem.itemNumber,
         enableSorting: true,
         enableFiltering: true,
         filterType: 'text' as const,
-        filterPlaceholder: 'Filter item number...',
+        filterPlaceholder: t('filterItemNumber'),
         cell: ({ row }) => {
           const rel = row.original
           return (
@@ -209,7 +214,7 @@ export function TableView({
       },
       {
         id: 'revision',
-        header: 'Rev',
+        header: t('revision'),
         accessorFn: (row) => row.targetItem.revision,
         enableSorting: true,
         enableFiltering: false,
@@ -222,7 +227,7 @@ export function TableView({
       },
       {
         id: 'targetMakeCode',
-        header: 'Execution',
+        header: t('execution'),
         accessorFn: (row) => row.targetMakeCode,
         enableSorting: true,
         enableFiltering: true,
@@ -241,12 +246,12 @@ export function TableView({
       },
       {
         id: 'name',
-        header: 'Name',
+        header: tc('name'),
         accessorFn: (row) => row.targetItem.name,
         enableSorting: true,
         enableFiltering: true,
         filterType: 'text' as const,
-        filterPlaceholder: 'Filter name...',
+        filterPlaceholder: t('filterName'),
         cell: ({ getValue }) => {
           const value = getValue() as string | null
           return <span className="text-fg-secondary">{value || '-'}</span>
@@ -254,7 +259,7 @@ export function TableView({
       },
       {
         id: 'itemType',
-        header: 'Type',
+        header: tc('type'),
         accessorFn: (row) => row.targetItem.itemType,
         enableSorting: true,
         enableFiltering: true,
@@ -269,7 +274,7 @@ export function TableView({
       },
       {
         id: 'state',
-        header: 'State',
+        header: t('state'),
         accessorFn: (row) => row.targetItem.state,
         enableSorting: true,
         enableFiltering: true,
@@ -286,7 +291,7 @@ export function TableView({
       },
       {
         id: 'quantity',
-        header: 'Qty',
+        header: t('qty'),
         accessorFn: (row) => (row.quantity ? parseFloat(row.quantity) : null),
         enableSorting: true,
         enableFiltering: true,
@@ -299,12 +304,12 @@ export function TableView({
       },
       {
         id: 'referenceDesignator',
-        header: 'Ref Designator',
+        header: t('refDesignator'),
         accessorFn: (row) => row.referenceDesignator,
         enableSorting: true,
         enableFiltering: true,
         filterType: 'text' as const,
-        filterPlaceholder: 'Filter ref des...',
+        filterPlaceholder: t('filterRefDes'),
         cell: ({ getValue }) => {
           const value = getValue() as string | null
           return (
@@ -318,7 +323,7 @@ export function TableView({
         ? [
             {
               id: 'option',
-              header: 'Option',
+              header: t('option'),
               accessorFn: (row: Relationship) =>
                 row.option ? formatOptionText(row.option) : '__fixed__',
               enableSorting: true,
@@ -332,7 +337,7 @@ export function TableView({
                   model={optionModel}
                   fixedLabel={
                     row.original.relationshipType === BOM_RELATIONSHIP_TYPE
-                      ? 'fixed'
+                      ? t('fixedLabel')
                       : undefined
                   }
                 />
@@ -363,7 +368,7 @@ export function TableView({
                 variant="ghost"
                 size="icon"
                 onClick={() => setEditingRelationship(row.original)}
-                aria-label="Edit relationship"
+                aria-label={t('editRelationship')}
               >
                 <Pencil className="h-4 w-4 text-fg-secondary" />
               </Button>
@@ -372,7 +377,7 @@ export function TableView({
                 variant="ghost"
                 size="icon"
                 onClick={() => handleRemoveRelationship(row.original.id)}
-                aria-label="Remove relationship"
+                aria-label={t('removeRelationship')}
               >
                 <Trash2 className="h-4 w-4 text-danger-fg" />
               </Button>
@@ -389,6 +394,7 @@ export function TableView({
       showOption,
       optionModel,
       optionFilterOptions,
+      t,
     ],
   )
 
@@ -398,11 +404,11 @@ export function TableView({
         {Object.keys(groupedRelationships).length === 0 ? (
           <div className="text-center py-8">
             <TableIcon className="h-12 w-12 mx-auto mb-4 opacity-50 text-fg-subtle" />
-            <p className="text-fg-muted mb-4">No relationships yet</p>
+            <p className="text-fg-muted mb-4">{t('noRelationships')}</p>
             {!readOnly && (
               <Button variant="outline" size="sm" onClick={onAddNewType}>
                 <Plus className="h-4 w-4 mr-1" />
-                Add First Relationship
+                {t('addFirst')}
               </Button>
             )}
           </div>
@@ -410,17 +416,17 @@ export function TableView({
           <div className="space-y-4">
             {showOption && (
               <div className="flex items-center gap-2 text-sm">
-                <span className="text-fg-muted">Show BOM as</span>
+                <span className="text-fg-muted">{t('showBomAs')}</span>
                 <Select value={viewMake} onValueChange={setViewMake}>
                   <SelectTrigger
-                    aria-label="Show BOM as"
+                    aria-label={t('showBomAs')}
                     className="h-8 w-48 text-sm"
                   >
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">All lines (150 %)</SelectItem>
-                    <SelectItem value="fixed">Fixed lines only</SelectItem>
+                    <SelectItem value="all">{t('allLines')}</SelectItem>
+                    <SelectItem value="fixed">{t('fixedLines')}</SelectItem>
                     {makes
                       .filter((m) => m.active)
                       .map((m) => (
@@ -459,7 +465,7 @@ export function TableView({
                       onClick={() => handleAddToExistingType(type)}
                     >
                       <Plus className="h-4 w-4 mr-1" />
-                      Add
+                      {tc('add')}
                     </Button>
                   )}
                 </div>
@@ -476,8 +482,8 @@ export function TableView({
                       enableContextMenu
                       getRowUrl={getRowUrl}
                       renderContextMenuItems={renderContextMenuItems}
-                      emptyMessage="No relationships"
-                      emptyDescription="Add items to this relationship type"
+                      emptyMessage={t('emptyMessage')}
+                      emptyDescription={t('emptyDescription')}
                       exportFilename={`relationships-${type.toLowerCase()}`}
                     />
                   </div>

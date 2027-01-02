@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import {
   Archive,
@@ -26,6 +27,7 @@ import {
 } from '@cascadia/commons/vault/file-categories'
 import { isPreviewable } from '@cascadia/commons/vault/preview'
 import { applicabilityMatches } from '@cascadia/commons/types/variants'
+import { fileList_i18n_namespace } from './FileList.i18n'
 import type {
   Make,
   OptionApplicability,
@@ -50,6 +52,7 @@ import { useSystemAccess } from '@/hooks/usePermissions'
 import { useInvalidateResources } from '@/query'
 import { itemFilesQuery } from '@/query/options/item-files'
 import { FileCategoryMenu } from '@/components/vault/FileCategoryMenu'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { FilePreviewDialog } from '@/components/vault/FilePreviewDialog'
 import { orderFilesForDisplay } from '@/components/vault/file-order'
 import { FileApplicabilityPicker } from '@/components/vault/FileApplicabilityPicker'
@@ -123,6 +126,28 @@ export function FileList({
   optionModel,
   makes,
 }: FileListProps) {
+  const { t } = useTranslation(fileList_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
+  const categoryLabels: Record<FileCategory, string> = {
+    cad_model: tc('cadModel'),
+    drawing: tc('drawing'),
+    specification: tc('specification'),
+    analysis: tc('analysis'),
+    reference: tc('reference'),
+    other: tc('other'),
+  }
+  const shortCategoryLabels: Record<FileCategory, string> = {
+    cad_model: tc('cadModel'),
+    drawing: tc('drawing'),
+    specification: t('badgeSpecification'),
+    analysis: tc('analysis'),
+    reference: tc('reference'),
+    other: tc('other'),
+  }
+  const categoryOptions = FILE_CATEGORY_OPTIONS.map((option) => ({
+    ...option,
+    label: categoryLabels[option.value],
+  }))
   const { confirm } = useAlertDialog()
   const { handleError } = useErrorHandler()
   const invalidate = useInvalidateResources()
@@ -166,22 +191,22 @@ export function FileList({
       const response = await fetch(`/api/v1/files/${file.id}/download`)
 
       if (!response.ok) {
-        throw new Error('Download failed')
+        throw new Error(tc('downloadFailed'))
       }
 
       downloadBlob(await response.blob(), file.originalFileName)
     } catch (err) {
-      handleError(err, { title: 'Download failed' })
+      handleError(err, { title: tc('downloadFailed') })
     }
   }
 
   const handleDelete = (fileId: string) => {
     if (readOnly) return
     confirm({
-      title: 'Delete File',
-      description: 'Are you sure you want to delete this file?',
-      actionLabel: 'Delete',
-      cancelLabel: 'Cancel',
+      title: tc('deleteFile'),
+      description: t('deleteConfirm'),
+      actionLabel: tc('delete'),
+      cancelLabel: tc('cancel'),
       variant: 'destructive',
       onConfirm: async () => {
         try {
@@ -190,13 +215,13 @@ export function FileList({
           })
 
           if (!response.ok) {
-            throw await apiErrorFromResponse(response, 'Delete failed')
+            throw await apiErrorFromResponse(response, tc('deleteFailed'))
           }
 
           await invalidate('files')
           onFileDeleted?.(fileId)
         } catch (err) {
-          handleError(err, { title: 'Delete failed' })
+          handleError(err, { title: tc('deleteFailed') })
         }
       },
     })
@@ -210,14 +235,14 @@ export function FileList({
       })
 
       if (!response.ok) {
-        throw await apiErrorFromResponse(response, 'Checkout failed')
+        throw await apiErrorFromResponse(response, t('checkoutFailed'))
       }
 
       // Reload files to get updated status
       await loadFiles()
       onFileCheckedOut?.(fileId)
     } catch (err) {
-      handleError(err, { title: 'Checkout failed' })
+      handleError(err, { title: t('checkoutFailed') })
     }
   }
 
@@ -228,23 +253,22 @@ export function FileList({
       })
 
       if (!response.ok) {
-        throw await apiErrorFromResponse(response, 'Checkin failed')
+        throw await apiErrorFromResponse(response, t('checkinFailed'))
       }
 
       // Reload files to get updated status
       await loadFiles()
       onFileCheckedIn?.(fileId)
     } catch (err) {
-      handleError(err, { title: 'Checkin failed' })
+      handleError(err, { title: t('checkinFailed') })
     }
   }
 
   const handleForceUnlock = (fileId: string) => {
     confirm({
-      title: 'Force Unlock File',
-      description:
-        'This will release the checkout lock held by another user. Any unsaved changes by that user will be lost.',
-      actionLabel: 'Force Unlock',
+      title: t('forceUnlockFile'),
+      description: t('forceUnlockDescription'),
+      actionLabel: t('forceUnlock'),
       variant: 'destructive',
       onConfirm: async () => {
         try {
@@ -253,12 +277,12 @@ export function FileList({
           })
 
           if (!response.ok) {
-            throw await apiErrorFromResponse(response, 'Force unlock failed')
+            throw await apiErrorFromResponse(response, t('forceUnlockFailed'))
           }
 
           await loadFiles()
         } catch (err) {
-          handleError(err, { title: 'Force unlock failed' })
+          handleError(err, { title: t('forceUnlockFailed') })
         }
       },
     })
@@ -276,13 +300,13 @@ export function FileList({
       })
 
       if (!response.ok) {
-        throw await apiErrorFromResponse(response, 'Failed to update thumbnail')
+        throw await apiErrorFromResponse(response, t('updateThumbnailFailed'))
       }
 
       await invalidate('files')
       onThumbnailChanged?.()
     } catch (err) {
-      handleError(err, { title: 'Failed to update thumbnail' })
+      handleError(err, { title: t('updateThumbnailFailed') })
     }
   }
 
@@ -299,12 +323,12 @@ export function FileList({
       })
 
       if (!response.ok) {
-        throw await apiErrorFromResponse(response, 'Failed to update category')
+        throw await apiErrorFromResponse(response, tc('updateCategoryFailed'))
       }
 
       await invalidate('files')
     } catch (err) {
-      handleError(err, { title: 'Failed to update category' })
+      handleError(err, { title: tc('updateCategoryFailed') })
     }
   }
 
@@ -323,13 +347,13 @@ export function FileList({
       if (!response.ok) {
         throw await apiErrorFromResponse(
           response,
-          'Failed to update file applicability',
+          t('updateApplicabilityFailed'),
         )
       }
 
       await invalidate('files')
     } catch (err) {
-      handleError(err, { title: 'Failed to update file applicability' })
+      handleError(err, { title: t('updateApplicabilityFailed') })
     }
   }
 
@@ -361,7 +385,7 @@ export function FileList({
     // marks the file the GLB was made from.
     const primary = primaryIds.has(file.id) ? (
       <Badge variant="success" className="text-xs">
-        Primary
+        {tc('primaryFile')}
       </Badge>
     ) : null
 
@@ -380,7 +404,7 @@ export function FileList({
     return (
       <div className="flex items-center gap-1">
         <Badge variant={config.badgeVariant} className="text-xs">
-          {config.badgeLabel}
+          {shortCategoryLabels[file.fileCategory]}
         </Badge>
         {primary}
       </div>
@@ -408,7 +432,7 @@ export function FileList({
   if (loading) {
     return (
       <div className={cn('text-center py-8', className)}>
-        <p className="text-fg-secondary">Loading files...</p>
+        <p className="text-fg-secondary">{tc('loadingFiles')}</p>
       </div>
     )
   }
@@ -416,9 +440,9 @@ export function FileList({
   if (error) {
     return (
       <div className={cn('text-center py-8', className)}>
-        <p className="text-danger-fg">Error: {error}</p>
+        <p className="text-danger-fg">{tc('errorWithDetail', { error })}</p>
         <Button onClick={loadFiles} className="mt-4">
-          Retry
+          {tc('retry')}
         </Button>
       </div>
     )
@@ -428,7 +452,7 @@ export function FileList({
     return (
       <div className={cn('text-center py-8', className)}>
         <FileIcon className="w-16 h-16 mx-auto mb-4 text-fg-subtle" />
-        <p className="text-fg-secondary">No files attached to this item</p>
+        <p className="text-fg-secondary">{t('noFiles')}</p>
       </div>
     )
   }
@@ -454,8 +478,10 @@ export function FileList({
               event.stopPropagation()
               handlePreview(file)
             }}
-            title="Preview file"
-            aria-label={`Preview ${file.originalFileName}`}
+            title={t('previewFile')}
+            aria-label={t('previewNamed', {
+              fileName: file.originalFileName,
+            })}
           >
             {icon}
           </button>
@@ -464,11 +490,11 @@ export function FileList({
     },
     {
       id: 'fileName',
-      header: 'File Name',
+      header: tc('fileName'),
       accessorKey: 'originalFileName',
       enableFiltering: true,
       filterType: 'text',
-      filterPlaceholder: 'Search files...',
+      filterPlaceholder: tc('searchFiles'),
       cell: ({ row }) => {
         const file = row.original
         return (
@@ -478,7 +504,7 @@ export function FileList({
               {getCategoryBadge(file)}
               {file.isItemThumbnail && (
                 <Badge variant="secondary" className="text-xs">
-                  Thumbnail
+                  {tc('thumbnail')}
                 </Badge>
               )}
             </div>
@@ -493,12 +519,12 @@ export function FileList({
     },
     {
       id: 'fileSize',
-      header: 'Size',
+      header: tc('size'),
       accessorKey: 'fileSize',
       enableSorting: true,
       enableFiltering: true,
       filterType: 'range',
-      filterPlaceholder: 'Any',
+      filterPlaceholder: tc('any'),
       cell: ({ getValue }) => {
         const bytes = getValue() as number
         return (
@@ -510,20 +536,22 @@ export function FileList({
       ? [
           {
             id: 'applicability',
-            header: 'Applicability',
+            header: t('applicability'),
             accessorFn: (file: FileRecord) =>
               file.applicability ? 'conditional' : 'all',
             enableFiltering: true,
             filterType: 'select' as const,
             filterOptions: [
-              { label: 'All executions', value: 'all' },
-              { label: 'Conditional', value: 'conditional' },
+              { label: tc('allExecutions'), value: 'all' },
+              { label: t('conditional'), value: 'conditional' },
             ],
             cell: ({ row }: { row: Row<FileRecord> }) => {
               const applicability = row.original.applicability
               if (!applicability) {
                 return (
-                  <span className="text-xs text-fg-muted">All executions</span>
+                  <span className="text-xs text-fg-muted">
+                    {tc('allExecutions')}
+                  </span>
                 )
               }
               return (
@@ -535,7 +563,7 @@ export function FileList({
                     >
                       {index > 0 && (
                         <span className="text-[10px] font-medium text-fg-subtle">
-                          OR
+                          {tc('or')}
                         </span>
                       )}
                       <OptionConditionChips
@@ -552,19 +580,21 @@ export function FileList({
       : []),
     {
       id: 'fileVersion',
-      header: 'Version',
+      header: tc('version'),
       accessorKey: 'fileVersion',
       enableSorting: true,
       enableFiltering: true,
       filterType: 'range',
-      filterPlaceholder: 'Any',
+      filterPlaceholder: tc('any'),
       cell: ({ row }) => {
         const file = row.original
         return (
           <span className="text-fg-secondary">
             v{file.fileVersion}
             {file.isLatestVersion && (
-              <span className="ml-2 text-xs text-success-fg">(latest)</span>
+              <span className="ml-2 text-xs text-success-fg">
+                {tc('latest')}
+              </span>
             )}
           </span>
         )
@@ -572,7 +602,7 @@ export function FileList({
     },
     {
       id: 'uploadedAt',
-      header: 'Uploaded',
+      header: tc('uploaded'),
       accessorKey: 'uploadedAt',
       enableSorting: true,
       cell: ({ getValue }) => {
@@ -584,13 +614,13 @@ export function FileList({
     },
     {
       id: 'isCheckedOut',
-      header: 'Status',
+      header: tc('status'),
       accessorKey: 'isCheckedOut',
       enableFiltering: true,
       filterType: 'select',
       filterOptions: [
-        { label: 'Available', value: 'false' },
-        { label: 'Checked Out', value: 'true' },
+        { label: tc('available'), value: 'false' },
+        { label: t('checkedOut'), value: 'true' },
       ],
       cell: ({ getValue }) => {
         const isCheckedOut = getValue() as boolean
@@ -598,25 +628,25 @@ export function FileList({
           return (
             <div className="flex items-center gap-1 text-warning-fg">
               <Lock className="w-3 h-3" />
-              <span className="text-xs">Checked Out</span>
+              <span className="text-xs">{t('checkedOut')}</span>
             </div>
           )
         }
         return (
           <div className="flex items-center gap-1 text-success-fg">
             <Unlock className="w-3 h-3" />
-            <span className="text-xs">Available</span>
+            <span className="text-xs">{tc('available')}</span>
           </div>
         )
       },
     },
     {
       id: 'fileCategory',
-      header: 'Category',
+      header: tc('category'),
       accessorKey: 'fileCategory',
       enableFiltering: true,
       filterType: 'multiSelect',
-      filterOptions: FILE_CATEGORY_OPTIONS,
+      filterOptions: categoryOptions,
       // Hide column by default (already shown in fileName column)
       cell: () => null,
     },
@@ -632,7 +662,7 @@ export function FileList({
             variant="ghost"
             size="icon"
             onClick={() => onViewCAD(file.id, file.originalFileName)}
-            title="View in 3D"
+            title={tc('viewIn3d')}
           >
             <Eye className="w-4 h-4" />
           </Button>
@@ -661,8 +691,8 @@ export function FileList({
             aria-pressed={file.isItemThumbnail === true}
             title={
               file.isItemThumbnail
-                ? 'Remove as thumbnail'
-                : 'Use as item thumbnail'
+                ? t('removeAsThumbnail')
+                : t('useAsItemThumbnail')
             }
             className={cn(file.isItemThumbnail && 'text-accent-fg')}
           >
@@ -673,7 +703,7 @@ export function FileList({
           variant="ghost"
           size="icon"
           onClick={() => handleDownload(file)}
-          title="Download"
+          title={tc('download')}
         >
           <Download className="w-4 h-4" />
         </Button>
@@ -683,7 +713,7 @@ export function FileList({
               variant="ghost"
               size="icon"
               onClick={() => handleCheckOut(file.id)}
-              title="Check Out"
+              title={t('checkOut')}
             >
               <Lock className="w-4 h-4" />
             </Button>
@@ -694,7 +724,7 @@ export function FileList({
               variant="ghost"
               size="icon"
               onClick={() => handleCheckIn(file.id)}
-              title="Check In"
+              title={t('checkIn')}
             >
               <Unlock className="w-4 h-4" />
             </Button>
@@ -703,7 +733,7 @@ export function FileList({
                 variant="ghost"
                 size="icon"
                 onClick={() => handleForceUnlock(file.id)}
-                title="Force Unlock (Admin)"
+                title={t('forceUnlockAdmin')}
                 className="text-danger-fg hover:text-danger-fg"
               >
                 <Unlock className="w-4 h-4" />
@@ -717,7 +747,7 @@ export function FileList({
             size="icon"
             onClick={() => handleDelete(file.id)}
             disabled={file.isCheckedOut}
-            title="Delete"
+            title={tc('delete')}
           >
             <Trash2 className="w-4 h-4" />
           </Button>
@@ -730,16 +760,16 @@ export function FileList({
     <div className={cn('space-y-3', className)}>
       {optionModel && activeMakes.length > 0 && (
         <div className="flex items-center justify-end gap-2">
-          <span className="text-xs text-fg-muted">Show files for</span>
+          <span className="text-xs text-fg-muted">{t('showFilesFor')}</span>
           <Select value={selectedMakeCode} onValueChange={setSelectedMakeCode}>
             <SelectTrigger
-              aria-label="Show files for"
+              aria-label={t('showFilesFor')}
               className="h-8 w-56 text-sm"
             >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All files</SelectItem>
+              <SelectItem value="all">{tc('allFiles')}</SelectItem>
               {activeMakes.map((make) => (
                 <SelectItem key={make.code} value={make.code}>
                   {make.code}
@@ -756,11 +786,9 @@ export function FileList({
         getRowId={(row) => row.id}
         enableRowActions={true}
         renderRowActions={renderRowActions}
-        emptyMessage="No files attached to this item"
+        emptyMessage={t('noFiles')}
         emptyDescription={
-          readOnly
-            ? 'No files are available in this version'
-            : 'Upload files to get started'
+          readOnly ? t('emptyNotAvailable') : t('emptyUploadHint')
         }
       />
       <FilePreviewDialog

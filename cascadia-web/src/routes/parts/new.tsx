@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
+import { useTranslation } from 'react-i18next'
 
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { z } from 'zod'
+import { partNew_i18n_namespace } from './new.i18n'
 import type { Part } from '@cascadia/commons/items/types/part'
 import type { PartSaveOptions } from '@/components/parts/PartDetail'
 import { PartDetail } from '@/components/parts/PartDetail'
@@ -26,6 +28,7 @@ export const Route = createFileRoute('/parts/new')({
 })
 
 function NewPartPage() {
+  const { t } = useTranslation(partNew_i18n_namespace)
   const navigate = useNavigate()
   const { handleError, showSuccess, showWarning } = useErrorHandler()
   const invalidate = useInvalidateResources()
@@ -52,8 +55,8 @@ function NewPartPage() {
       const itemId = result.data.item.id!
 
       showSuccess(
-        'Part created',
-        `${part.itemNumber} has been created successfully`,
+        t('createdTitle'),
+        t('createdDescription', { number: part.itemNumber }),
       )
 
       // Images dropped onto the form while it was being filled in. The part
@@ -68,7 +71,7 @@ function NewPartPage() {
           await invalidate('files')
         } catch (error) {
           showWarning(
-            `Part created, but ${attachments.length === 1 ? 'the image' : 'the images'} could not be attached`,
+            t('attachFailed', { count: attachments.length }),
             error instanceof Error ? error.message : undefined,
           )
         }
@@ -79,7 +82,7 @@ function NewPartPage() {
       // Navigate to the new part's detail page
       navigate({ to: '/parts/$id', params: { id: itemId } })
     } catch (error) {
-      handleError(error, { title: 'Failed to create part' })
+      handleError(error, { title: t('createFailed') })
       throw error // Re-throw so PartDetail knows save failed
     } finally {
       setIsSubmitting(false)

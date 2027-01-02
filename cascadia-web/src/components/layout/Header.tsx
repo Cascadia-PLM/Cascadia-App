@@ -3,9 +3,12 @@
 
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import cascadiaLogo from '/cascadia-plm-logo-icon.svg'
 import { ThemeToggle } from './ThemeToggle'
+import { LanguageSwitcher } from './LanguageSwitcher'
 import { Sidebar } from './Sidebar'
+import { header_i18n_namespace } from './Header.i18n'
 import type { UserInfo } from './types'
 import { authSessionQuery, invalidateEverything } from '@/query'
 import { apiFetch } from '@/api/client'
@@ -17,6 +20,7 @@ import { StartTourButton } from '@/components/tour'
 import { Breadcrumbs } from '@/components/navigation/Breadcrumbs'
 
 export function Header() {
+  const { t } = useTranslation(header_i18n_namespace)
   const {
     isOpen: sidebarOpen,
     width: sidebarWidth,
@@ -77,13 +81,14 @@ export function Header() {
             to="/"
             className="flex items-center gap-1.5 hover:opacity-80 transition-opacity"
           >
-            <img src={cascadiaLogo} alt="Cascadia PLM" className="h-6 w-6" />
+            <img src={cascadiaLogo} alt={t('logoAlt')} className="h-6 w-6" />
             <span className="text-base font-bold">Cascadia</span>
             <span className="text-xs text-fg-muted font-normal">PLM</span>
           </Link>
           <div className="w-px h-5 bg-surface-stronger" />
           <StartTourButton />
           <ThemeToggle />
+          <LanguageSwitcher />
           {user && <ProfileDropdown user={user} onLogout={handleLogout} />}
         </div>
       </header>

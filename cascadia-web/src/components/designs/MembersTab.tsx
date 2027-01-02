@@ -12,8 +12,11 @@ import {
   Plus,
   UserMinus,
 } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { membersTab_i18n_namespace } from './MembersTab.i18n'
 
 import { AddMemberDialog } from './AddMemberDialog'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   Badge,
   Button,
@@ -64,6 +67,8 @@ export function MembersTab({
   programId,
   readOnly = false,
 }: MembersTabProps) {
+  const { t } = useTranslation(membersTab_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { confirm } = useAlertDialog()
   const { handleError } = useErrorHandler()
   const [members, setMembers] = useState<Array<MemberDesign>>([])
@@ -92,10 +97,13 @@ export function MembersTab({
   // Handle removing a member from the family
   const handleRemoveMember = (memberId: string, memberCode: string) => {
     confirm({
-      title: 'Remove from Family',
-      description: `Are you sure you want to remove ${memberCode} from the ${designCode} family? The design will become standalone but will not be deleted.`,
-      actionLabel: 'Remove',
-      cancelLabel: 'Cancel',
+      title: t('removeTitle'),
+      description: t('removeDescription', {
+        member: memberCode,
+        family: designCode,
+      }),
+      actionLabel: tc('remove'),
+      cancelLabel: tc('cancel'),
       variant: 'destructive',
       onConfirm: async () => {
         try {
@@ -107,7 +115,7 @@ export function MembersTab({
           )
           await fetchMembers()
         } catch (error) {
-          handleError(error, { title: 'Failed to remove member' })
+          handleError(error, { title: t('removeFailed') })
         }
       },
     })
@@ -137,16 +145,15 @@ export function MembersTab({
         <CardHeader>
           <div className="flex items-center justify-between">
             <div>
-              <CardTitle>Member Designs</CardTitle>
+              <CardTitle>{t('memberDesigns')}</CardTitle>
               <CardDescription>
-                {members.length} design{members.length !== 1 ? 's' : ''} in this
-                family
+                {t('count', { count: members.length })}
               </CardDescription>
             </div>
             {!readOnly && (
               <Button onClick={() => setAddDialogOpen(true)}>
                 <Plus className="h-4 w-4 mr-2" />
-                Add Member
+                {t('addMember')}
               </Button>
             )}
           </div>
@@ -155,12 +162,9 @@ export function MembersTab({
           {members.length === 0 ? (
             <div className="text-center py-12 border rounded-lg">
               <Package className="h-12 w-12 mx-auto mb-4 opacity-50 text-fg-subtle" />
-              <p className="text-fg-muted">
-                No member designs in this family yet
-              </p>
+              <p className="text-fg-muted">{t('emptyTitle')}</p>
               <p className="text-sm text-fg-subtle mt-2">
-                Add existing designs or create new ones to organize your
-                variants
+                {t('emptyDescription')}
               </p>
               {!readOnly && (
                 <Button
@@ -169,7 +173,7 @@ export function MembersTab({
                   variant="outline"
                 >
                   <Plus className="h-4 w-4 mr-2" />
-                  Add Member Design
+                  {t('addMemberDesign')}
                 </Button>
               )}
             </div>
@@ -177,12 +181,12 @@ export function MembersTab({
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Code</TableHead>
-                  <TableHead>Name</TableHead>
-                  <TableHead className="text-right">Items</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Latest Baseline</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
+                  <TableHead>{tc('code')}</TableHead>
+                  <TableHead>{tc('name')}</TableHead>
+                  <TableHead className="text-right">{t('items')}</TableHead>
+                  <TableHead>{tc('status')}</TableHead>
+                  <TableHead>{t('latestBaseline')}</TableHead>
+                  <TableHead className="text-right">{tc('actions')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -208,7 +212,9 @@ export function MembersTab({
                       <Badge
                         variant={member.hasReleases ? 'success' : 'secondary'}
                       >
-                        {member.hasReleases ? 'Has Releases' : 'In Development'}
+                        {member.hasReleases
+                          ? t('hasReleases')
+                          : t('inDevelopment')}
                       </Badge>
                     </TableCell>
                     <TableCell>
@@ -227,14 +233,14 @@ export function MembersTab({
                             className="h-8 w-8"
                           >
                             <MoreVertical className="h-4 w-4" />
-                            <span className="sr-only">Open menu</span>
+                            <span className="sr-only">{tc('openMenu')}</span>
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
                           <DropdownMenuItem asChild>
                             <Link to="/designs/$id" params={{ id: member.id }}>
                               <Eye className="mr-2 h-4 w-4" />
-                              View Design
+                              {t('viewDesign')}
                             </Link>
                           </DropdownMenuItem>
                           <DropdownMenuItem asChild>
@@ -244,7 +250,7 @@ export function MembersTab({
                               target="_blank"
                             >
                               <ExternalLink className="mr-2 h-4 w-4" />
-                              Open in New Tab
+                              {t('openInNewTab')}
                             </Link>
                           </DropdownMenuItem>
                           {!readOnly && (
@@ -255,7 +261,7 @@ export function MembersTab({
                               className="text-warning-fg focus:text-warning-fg"
                             >
                               <UserMinus className="mr-2 h-4 w-4" />
-                              Remove from Family
+                              {t('removeFromFamily')}
                             </DropdownMenuItem>
                           )}
                         </DropdownMenuContent>

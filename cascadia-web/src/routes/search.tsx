@@ -4,9 +4,12 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
+import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
+import { search_i18n_namespace } from './search.i18n'
 import type { DataGridColumn } from '@/components/ui'
 import type { SearchResultRow } from '@/query'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { useEnabledItemTypeOptions } from '@/hooks/useFeatureModules'
 import { PageContainer } from '@/components/layout'
 import {
@@ -20,10 +23,10 @@ import {
 } from '@/components/ui'
 import { getStateBadgeVariant } from '@/components/bom/helpers'
 import {
-  ITEM_TYPE_OPTIONS,
   getItemDetailPath,
   getItemTypeIcon,
   getItemTypeLabel,
+  getItemTypeOptions,
 } from '@/items/item-type-ui'
 import { useItemStateOptions } from '@/hooks/useItemStateOptions'
 import { useServerDataGrid } from '@/hooks/useServerDataGrid'
@@ -67,6 +70,8 @@ export const Route = createFileRoute('/search')({
 })
 
 function SearchResultsPage() {
+  const { t } = useTranslation(search_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const searchParams = Route.useSearch()
 
   const { data: programs = [] } = useQuery(programListQuery())
@@ -74,7 +79,7 @@ function SearchResultsPage() {
   // From the lifecycle definitions, so the filter offers exactly the states
   // an item can hold
   const stateOptions = useItemStateOptions()
-  const itemTypeOptions = useEnabledItemTypeOptions(ITEM_TYPE_OPTIONS)
+  const itemTypeOptions = useEnabledItemTypeOptions(getItemTypeOptions())
 
   const {
     items: results,
@@ -88,7 +93,7 @@ function SearchResultsPage() {
     () => [
       {
         id: 'itemType',
-        header: 'Type',
+        header: tc('type'),
         accessorKey: 'itemType',
         enableFiltering: true,
         filterType: 'multiSelect',
@@ -106,11 +111,11 @@ function SearchResultsPage() {
       },
       {
         id: 'itemNumber',
-        header: 'Item Number',
+        header: t('itemNumber'),
         accessorKey: 'itemNumber',
         enableFiltering: true,
         filterType: 'text',
-        filterPlaceholder: 'Filter...',
+        filterPlaceholder: tc('filterPlaceholder'),
         cell: ({ row }) => {
           const path = getItemDetailPath(row.original.itemType, row.original.id)
           return path ? (
@@ -127,7 +132,7 @@ function SearchResultsPage() {
       },
       {
         id: 'revision',
-        header: 'Rev',
+        header: t('revision'),
         accessorKey: 'revision',
         enableFiltering: false,
         meta: { width: '64px' },
@@ -135,16 +140,16 @@ function SearchResultsPage() {
       },
       {
         id: 'name',
-        header: 'Name',
+        header: tc('name'),
         accessorKey: 'name',
         enableFiltering: true,
         filterType: 'text',
-        filterPlaceholder: 'Filter...',
+        filterPlaceholder: tc('filterPlaceholder'),
         cell: ({ getValue }) => (getValue() as string | null) || '-',
       },
       {
         id: 'state',
-        header: 'State',
+        header: t('state'),
         accessorKey: 'state',
         enableFiltering: true,
         filterType: 'multiSelect',
@@ -157,7 +162,7 @@ function SearchResultsPage() {
       },
       {
         id: 'program',
-        header: 'Program',
+        header: t('program'),
         accessorFn: (row) => row.programName,
         enableFiltering: true,
         filterType: 'select',
@@ -166,7 +171,7 @@ function SearchResultsPage() {
       },
       {
         id: 'design',
-        header: 'Design',
+        header: t('design'),
         accessorFn: (row) => row.designCode,
         enableFiltering: true,
         filterType: 'select',
@@ -191,7 +196,7 @@ function SearchResultsPage() {
       },
       {
         id: 'modifiedAt',
-        header: 'Modified',
+        header: t('modified'),
         accessorKey: 'modifiedAt',
         enableFiltering: false,
         meta: { width: '110px' },
@@ -201,7 +206,7 @@ function SearchResultsPage() {
         },
       },
     ],
-    [programs, designs, stateOptions, itemTypeOptions],
+    [programs, designs, stateOptions, itemTypeOptions, t],
   )
 
   const term = searchParams.search?.trim()
@@ -209,20 +214,16 @@ function SearchResultsPage() {
   return (
     <PageContainer>
       <div>
-        <h1 className="text-xl font-semibold text-fg">Search Results</h1>
+        <h1 className="text-xl font-semibold text-fg">{t('title')}</h1>
         <p className="text-sm text-fg-muted mt-0.5">
-          {term
-            ? `Items matching "${term}" across all item types`
-            : 'Search and filter items across all item types'}
+          {term ? t('matching', { term }) : t('defaultSubtitle')}
         </p>
       </div>
 
       <Card>
         <CardHeader>
-          <CardTitle>Results</CardTitle>
-          <CardDescription>
-            {total} {total === 1 ? 'item' : 'items'} found
-          </CardDescription>
+          <CardTitle>{t('results')}</CardTitle>
+          <CardDescription>{t('found', { count: total })}</CardDescription>
         </CardHeader>
         <CardContent>
           <DataGrid
@@ -234,10 +235,8 @@ function SearchResultsPage() {
             getRowUrl={(row) =>
               getItemDetailPath(row.itemType, row.id) ?? undefined
             }
-            emptyMessage={
-              term ? `No items found for "${term}"` : 'No items found'
-            }
-            emptyDescription="Try a different search term, or broaden the type, program, or design filters."
+            emptyMessage={term ? t('noResultsFor', { term }) : t('noResults')}
+            emptyDescription={t('emptyDescription')}
             {...dataGridProps}
           />
         </CardContent>

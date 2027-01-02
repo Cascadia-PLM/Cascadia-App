@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
+import { useTranslation } from 'react-i18next'
 
 import { Eye, EyeOff, GitCompare } from 'lucide-react'
+import { partCADSection_i18n_namespace } from './PartCADSection.i18n'
 import type { CADCompareState } from './useCADCompareState'
 import type { CADSelectionState } from './useCADSelectionState'
 import type { CADViewerState } from './useCADViewerState'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { CADComparePanel } from '@/components/parts/CADComparePanel'
 import { CADFileSelect } from '@/components/parts/CADFileSelect'
 import { CADViewerSurface } from '@/components/parts/CADViewerSurface'
@@ -37,6 +40,8 @@ export function PartCADSection({
   selection: CADSelectionState
   onError: (error: unknown, options: { title: string }) => void
 }) {
+  const { t } = useTranslation(partCADSection_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { selectedFile } = viewer
   const files = viewer.files
 
@@ -47,19 +52,19 @@ export function PartCADSection({
       <CardHeader>
         <div className="flex items-center justify-between">
           <div>
-            <CardTitle>3D CAD Model</CardTitle>
+            <CardTitle>{t('model3d')}</CardTitle>
             <CardDescription>
               {compare.isOpen ? (
-                'Comparing two versions — pick each side in the panel'
+                t('comparingHint')
               ) : (
                 <>
                   {selection.selectable
-                    ? `${selection.nodes.length} selectable parts`
-                    : 'Interactive 3D visualization'}{' '}
+                    ? t('selectable', { count: selection.nodes.length })
+                    : t('interactive')}{' '}
                   • {selectedFile.fileName}
                   {selectedFile.source === 'cad_doc' &&
                     selectedFile.sourceItemNumber &&
-                    ` (from ${selectedFile.sourceItemNumber})`}
+                    t('fromSource', { number: selectedFile.sourceItemNumber })}
                 </>
               )}
             </CardDescription>
@@ -79,19 +84,19 @@ export function PartCADSection({
                 if (compare.isOpen) compare.close()
                 else compare.open()
               }}
-              title="Compare two versions of this part"
+              title={t('compareTitle')}
             >
               <GitCompare className="h-4 w-4 mr-2" />
-              Compare
+              {tc('compare')}
             </Button>
             <Button
               variant="ghost"
               size="sm"
               onClick={() => viewer.setShowViewer(false)}
-              title="Hide 3D viewer"
+              title={t('hideViewerTitle')}
             >
               <EyeOff className="h-4 w-4 mr-2" />
-              Hide Viewer
+              {t('hideViewer')}
             </Button>
           </div>
         </div>
@@ -126,6 +131,7 @@ export function PartCADSection({
  * never looks like a part without them.
  */
 export function PartCADHiddenPrompt({ viewer }: { viewer: CADViewerState }) {
+  const { t } = useTranslation(partCADSection_i18n_namespace)
   const { files } = viewer
   if (files.length === 0 || viewer.showViewer) return null
 
@@ -134,22 +140,21 @@ export function PartCADHiddenPrompt({ viewer }: { viewer: CADViewerState }) {
       <CardContent className="p-6">
         <div className="flex items-center justify-between">
           <div>
-            <p className="font-medium text-fg">3D CAD Model Available</p>
+            <p className="font-medium text-fg">{t('modelAvailable')}</p>
             <p className="text-sm text-fg-secondary">
-              {files.length} viewable CAD{' '}
-              {files.length === 1 ? 'file' : 'files'}
+              {t('files', { count: files.length })}
               {files.some((f) => f.source === 'cad_doc')
-                ? ' (includes related documents)'
-                : ' attached'}
+                ? t('includesRelated')
+                : ''}
             </p>
           </div>
           <Button
             variant="default"
             onClick={() => viewer.setShowViewer(true)}
-            title="Show 3D viewer"
+            title={t('showViewerTitle')}
           >
             <Eye className="h-4 w-4 mr-2" />
-            Show 3D Viewer
+            {t('showViewer')}
           </Button>
         </div>
       </CardContent>

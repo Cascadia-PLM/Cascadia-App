@@ -2,6 +2,8 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { ClipboardList, FlaskConical, ListChecks } from 'lucide-react'
+import { requirementsNav_i18n_namespace } from '@/requirements/nav.i18n'
+import '@/requirements/item-types.i18n'
 import { RequirementsTab } from '@/components/designs/RequirementsTab'
 import { GapAnalysisAction } from '@/components/gaps/GapAnalysisAction'
 import {
@@ -14,7 +16,7 @@ import {
   defineRequirements,
 } from '@/requirements/definitions'
 import { registerDesignTab } from '@/ui/design-tabs'
-import { registerNavGroup } from '@/ui/nav-registry'
+import { navLabel, registerNavGroup } from '@/ui/nav-registry'
 import { registerSlot } from '@/ui/slot-registry'
 
 let done = false
@@ -39,21 +41,25 @@ export function registerRequirementsClient(): void {
   registerRequirementsResources()
   registerNavGroup({
     id: REQUIREMENTS_MODULE,
-    label: 'Requirements',
+    label: navLabel(requirementsNav_i18n_namespace, 'group'),
     // Between core's Engineering group and System Architecture (25).
     order: 20,
     module: REQUIREMENTS_MODULE,
     items: [
-      { to: '/requirements', label: 'Requirements', icon: ListChecks },
+      {
+        to: '/requirements',
+        label: navLabel(requirementsNav_i18n_namespace, 'requirements'),
+        icon: ListChecks,
+      },
       {
         to: '/test-plans',
-        label: 'Test Plans',
+        label: navLabel(requirementsNav_i18n_namespace, 'testPlans'),
         icon: ClipboardList,
         testId: 'nav-test-plans',
       },
       {
         to: '/test-cases',
-        label: 'Test Cases',
+        label: navLabel(requirementsNav_i18n_namespace, 'testCases'),
         icon: FlaskConical,
         testId: 'nav-test-cases',
       },

@@ -3,10 +3,13 @@
 
 import { Link } from '@tanstack/react-router'
 import { useCallback } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Eye, EyeOff, Pencil, Play, Trash2 } from 'lucide-react'
+import { reportTable_i18n_namespace } from './ReportTable.i18n'
 import type { Report } from '@cascadia/commons/reports/types'
 import type { DataGridColumn, Row } from '@/components/ui'
 import { Badge, Button, DataGrid } from '@/components/ui'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 interface ReportTableProps {
   reports: Array<Report>
@@ -14,14 +17,17 @@ interface ReportTableProps {
 }
 
 export function ReportTable({ reports, onDelete }: ReportTableProps) {
+  const { t } = useTranslation(reportTable_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
+
   const columns: Array<DataGridColumn<Report>> = [
     {
       id: 'name',
-      header: 'Name',
+      header: tc('name'),
       accessorKey: 'name',
       enableFiltering: true,
       filterType: 'text',
-      filterPlaceholder: 'Search reports...',
+      filterPlaceholder: t('searchReportsPlaceholder'),
       cell: ({ row }) =>
         row.original.id ? (
           <Link
@@ -37,11 +43,11 @@ export function ReportTable({ reports, onDelete }: ReportTableProps) {
     },
     {
       id: 'description',
-      header: 'Description',
+      header: tc('description'),
       accessorKey: 'description',
       enableFiltering: true,
       filterType: 'text',
-      filterPlaceholder: 'Search descriptions...',
+      filterPlaceholder: t('searchDescriptionsPlaceholder'),
       cell: ({ getValue }) => {
         const value = getValue() as string
         return (
@@ -53,13 +59,13 @@ export function ReportTable({ reports, onDelete }: ReportTableProps) {
     },
     {
       id: 'isPublic',
-      header: 'Visibility',
+      header: tc('visibility'),
       accessorKey: 'isPublic',
       enableFiltering: true,
       filterType: 'select',
       filterOptions: [
-        { label: 'Public', value: 'true' },
-        { label: 'Private', value: 'false' },
+        { label: tc('public'), value: 'true' },
+        { label: tc('private'), value: 'false' },
       ],
       cell: ({ getValue }) => {
         const isPublic = getValue() as boolean
@@ -67,36 +73,36 @@ export function ReportTable({ reports, onDelete }: ReportTableProps) {
           return (
             <Badge variant="default" className="gap-1">
               <Eye className="w-3 h-3" />
-              Public
+              {tc('public')}
             </Badge>
           )
         }
         return (
           <Badge variant="outline" className="gap-1">
             <EyeOff className="w-3 h-3" />
-            Private
+            {tc('private')}
           </Badge>
         )
       },
     },
     {
       id: 'columnsCount',
-      header: 'Columns',
+      header: tc('columns'),
       accessorFn: (row) => row.columns?.length || 0,
       enableSorting: true,
       enableFiltering: true,
       filterType: 'range',
-      filterPlaceholder: 'Any',
+      filterPlaceholder: tc('any'),
       meta: { align: 'right' },
     },
     {
       id: 'filtersCount',
-      header: 'Filters',
+      header: tc('filters'),
       accessorFn: (row) => row.filters?.length || 0,
       enableSorting: true,
       enableFiltering: true,
       filterType: 'range',
-      filterPlaceholder: 'Any',
+      filterPlaceholder: tc('any'),
       meta: { align: 'right' },
     },
   ]
@@ -108,12 +114,12 @@ export function ReportTable({ reports, onDelete }: ReportTableProps) {
     return (
       <div className="flex justify-end gap-2">
         <Link to="/reports/$id/view" params={{ id: report.id }}>
-          <Button variant="ghost" size="sm" title="Run report">
+          <Button variant="ghost" size="sm" title={t('runReport')}>
             <Play className="w-4 h-4" />
           </Button>
         </Link>
         <Link to="/reports/$id/edit" params={{ id: report.id }}>
-          <Button variant="ghost" size="sm" title="Edit report">
+          <Button variant="ghost" size="sm" title={t('editReport')}>
             <Pencil className="w-4 h-4" />
           </Button>
         </Link>
@@ -123,7 +129,7 @@ export function ReportTable({ reports, onDelete }: ReportTableProps) {
             size="sm"
             onClick={() => onDelete(report)}
             className="text-danger-fg hover:text-danger-fg"
-            title="Delete report"
+            title={t('deleteReportAction')}
           >
             <Trash2 className="w-4 h-4" />
           </Button>
@@ -145,8 +151,8 @@ export function ReportTable({ reports, onDelete }: ReportTableProps) {
       renderRowActions={renderRowActions}
       enableContextMenu
       getRowUrl={getRowUrl}
-      emptyMessage="No reports found"
-      emptyDescription="Create your first report to get started"
+      emptyMessage={t('noReportsFound')}
+      emptyDescription={t('noReportsDescription')}
       exportFilename="reports"
     />
   )

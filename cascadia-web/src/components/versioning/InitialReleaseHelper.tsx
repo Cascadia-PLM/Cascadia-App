@@ -4,6 +4,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { ArrowRight, FileText, Info, Rocket } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { initialReleaseHelper_i18n_namespace } from './InitialReleaseHelper.i18n'
 import type { DesignStatus } from '@/query/options/branches'
 import {
   Badge,
@@ -39,6 +41,7 @@ export function InitialReleaseHelper({
   onCreateChangeOrder: onCreateChangeOrder,
   className,
 }: InitialReleaseHelperProps) {
+  const { t } = useTranslation(initialReleaseHelper_i18n_namespace)
   // A caller that already holds the status passes it in rather than paying for
   // a second request.
   const { data: fetchedStatus, isLoading: loading } = useQuery(
@@ -64,17 +67,14 @@ export function InitialReleaseHelper({
         <div className="flex items-center gap-2">
           <Info className="h-5 w-5 text-accent-fg" />
           <CardTitle className="text-lg text-accent-fg">
-            Pre-Release Phase
+            {t('preReleasePhase')}
           </CardTitle>
           <Badge variant="warning" className="ml-2">
-            {draftItemCount} Draft Items
+            {t('draftItems', { count: draftItemCount })}
           </Badge>
         </div>
         <CardDescription className="text-accent-fg">
-          This design is in the initial development phase. You can create and
-          edit items directly on the main branch. When your items are ready,
-          create an ECO to release them with revision letters and enable change
-          control.
+          {t('description')}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -82,12 +82,12 @@ export function InitialReleaseHelper({
           <div className="flex items-center gap-4 text-sm text-accent-fg">
             <div className="flex items-center gap-1">
               <FileText className="h-4 w-4" />
-              <span>{totalItemCount} total items</span>
+              <span>{t('totalItems', { count: totalItemCount })}</span>
             </div>
             {draftItemCount > 0 && (
               <div className="flex items-center gap-1">
                 <Rocket className="h-4 w-4" />
-                <span>{draftItemCount} ready for release</span>
+                <span>{t('readyForRelease', { count: draftItemCount })}</span>
               </div>
             )}
           </div>
@@ -96,13 +96,13 @@ export function InitialReleaseHelper({
             {onCreateChangeOrder ? (
               <Button onClick={onCreateChangeOrder} variant="default">
                 <Rocket className="h-4 w-4 mr-2" />
-                Create Initial Release ECO
+                {t('createInitialReleaseEco')}
               </Button>
             ) : (
               <Link to="/change-orders/new">
                 <Button variant="default">
                   <Rocket className="h-4 w-4 mr-2" />
-                  Create Initial Release ECO
+                  {t('createInitialReleaseEco')}
                   <ArrowRight className="h-4 w-4 ml-2" />
                 </Button>
               </Link>
@@ -113,16 +113,13 @@ export function InitialReleaseHelper({
         {/* Guidance steps */}
         <div className="mt-4 pt-4 border-t border-accent">
           <p className="text-sm font-medium text-accent-fg mb-2">
-            Initial Release Steps:
+            {t('stepsTitle')}
           </p>
           <ol className="list-decimal list-inside text-sm text-accent-fg space-y-1">
-            <li>Create a new Change Order (ECO) with type "Initial Release"</li>
-            <li>Add all draft items to the affected items list</li>
-            <li>Submit for approval and release</li>
-            <li>
-              Items will receive revision letters (A, B, C...) and change
-              control will activate
-            </li>
+            <li>{t('stepCreateEco')}</li>
+            <li>{t('stepAddItems')}</li>
+            <li>{t('stepSubmit')}</li>
+            <li>{t('stepReceiveRevisions')}</li>
           </ol>
         </div>
       </CardContent>

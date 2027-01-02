@@ -2,6 +2,9 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { AlertCircle, RefreshCw } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { retryPrompt_i18n_namespace } from './RetryPrompt.i18n'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { Button } from '@/components/ui/Button'
 import { cn } from '@/utils'
 
@@ -37,6 +40,8 @@ export function RetryPrompt({
   retrying = false,
   className,
 }: RetryPromptProps) {
+  const { t } = useTranslation(retryPrompt_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   return (
     <div
       className={cn(
@@ -58,12 +63,12 @@ export function RetryPrompt({
         {retrying ? (
           <>
             <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
-            Retrying...
+            {t('retrying')}
           </>
         ) : (
           <>
             <RefreshCw className="h-4 w-4 mr-2" />
-            Retry
+            {tc('retry')}
           </>
         )}
       </Button>
@@ -80,6 +85,7 @@ export function RetryPromptInline({
   retrying = false,
   className,
 }: RetryPromptProps) {
+  const { t: tc } = useTranslation(common_i18n_namespace)
   return (
     <div
       className={cn(
@@ -96,7 +102,11 @@ export function RetryPromptInline({
         disabled={retrying}
         className="inline-flex items-center font-medium hover:underline focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 rounded disabled:opacity-50"
       >
-        {retrying ? <RefreshCw className="h-3 w-3 animate-spin" /> : 'Retry'}
+        {retrying ? (
+          <RefreshCw className="h-3 w-3 animate-spin" />
+        ) : (
+          tc('retry')
+        )}
       </button>
     </div>
   )

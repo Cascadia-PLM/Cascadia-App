@@ -5,7 +5,9 @@ import { useForm, useStore } from '@tanstack/react-form'
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Info } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { documentSchema } from '@cascadia/commons/items/types/document'
+import { documentForm_i18n_namespace } from './DocumentForm.i18n'
 import type { Document } from '@cascadia/commons/items/types/document'
 import type { Design } from '@cascadia/commons/types/design'
 import { DesignSelector } from '@/components/versioning/DesignSelector'
@@ -15,6 +17,7 @@ import { AttributesEditor } from '@/components/items/AttributesEditor'
 import { ItemNumberField } from '@/components/items/ItemNumberField'
 import { createRequiresBranch, designStatusQuery } from '@/query'
 import { zodValidator } from '@/form-validation'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { Button, FormField, Input, Textarea } from '@/components/ui'
 
 interface DocumentFormProps {
@@ -37,6 +40,8 @@ export function DocumentForm({
   onCancel,
   isSubmitting,
 }: DocumentFormProps) {
+  const { t } = useTranslation(documentForm_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   // Track selected design's protection status
   const [selectedBranchId, setSelectedBranchId] = useState<string | undefined>()
   const [attributes, setAttributes] = useState<Record<string, unknown>>(
@@ -88,6 +93,10 @@ export function DocumentForm({
   const showBranchSelector = currentDesignId && !document?.id
   const branchRequired = createRequiresBranch(designStatus)
 
+  let submitLabel: string = t('createDocument')
+  if (isSubmitting) submitLabel = tc('saving')
+  else if (document?.id) submitLabel = t('updateDocument')
+
   return (
     <form
       onSubmit={(e) => {
@@ -103,10 +112,10 @@ export function DocumentForm({
         <form.Field name="designId">
           {(field) => (
             <FormField
-              label="Design"
+              label={tc('design')}
               required
               error={field.state.meta.errors[0]}
-              helpText="The design this document belongs to"
+              helpText={t('designHelp')}
               className="md:col-span-2"
             >
               <div className="flex items-center gap-4">
@@ -131,17 +140,15 @@ export function DocumentForm({
         {/* Branch Selection - Available for new items in both phases */}
         {showBranchSelector && (
           <FormField
-            label="Target Branch"
+            label={tc('targetBranch')}
             required={branchRequired}
             error={
               branchRequired && !selectedBranchId
-                ? 'Please select a branch to create this document on'
+                ? t('branchRequiredError')
                 : undefined
             }
             helpText={
-              branchRequired
-                ? 'Select a change-order or workspace branch for the new document'
-                : 'Optional: Create on a workspace branch for private development'
+              branchRequired ? t('branchRequiredHelp') : t('branchOptionalHelp')
             }
             className="md:col-span-2"
           >
@@ -151,26 +158,19 @@ export function DocumentForm({
               onChange={setSelectedBranchId}
               showMainOption={!branchRequired}
               placeholder={
-                branchRequired ? 'Select branch...' : 'Main branch (default)'
+                branchRequired ? tc('selectBranch') : t('mainBranchDefault')
               }
             />
             {branchRequired && (
               <div className="flex items-start gap-2 mt-2 p-3 bg-accent-soft text-accent-fg text-sm rounded-md">
                 <Info className="h-4 w-4 mt-0.5 flex-shrink-0" />
-                <span>
-                  This design is under change control. New documents must be
-                  created on an ECO or workspace branch.
-                </span>
+                <span>{t('branchRequiredNotice')}</span>
               </div>
             )}
             {!branchRequired && !selectedBranchId && (
               <div className="flex items-start gap-2 mt-2 p-3 bg-surface-muted text-fg-secondary text-sm rounded-md">
                 <Info className="h-4 w-4 mt-0.5 flex-shrink-0" />
-                <span>
-                  No branch selected - document will be created on the main
-                  branch. Select a workspace branch for private development
-                  work.
-                </span>
+                <span>{t('branchOptionalNotice')}</span>
               </div>
             )}
           </FormField>
@@ -195,7 +195,7 @@ export function DocumentForm({
         <form.Field name="name">
           {(field) => (
             <FormField
-              label="Name"
+              label={tc('name')}
               error={field.state.meta.errors[0]}
               className="md:col-span-2"
             >
@@ -204,7 +204,7 @@ export function DocumentForm({
                 value={field.state.value}
                 onChange={(e) => field.handleChange(e.target.value)}
                 onBlur={field.handleBlur}
-                placeholder="Technical Specification"
+                placeholder={t('namePlaceholder')}
                 error={!!field.state.meta.errors.length}
                 data-testid="document-name"
               />
@@ -216,7 +216,7 @@ export function DocumentForm({
         <form.Field name="description">
           {(field) => (
             <FormField
-              label="Description"
+              label={tc('description')}
               error={field.state.meta.errors[0]}
               className="md:col-span-2"
             >
@@ -225,7 +225,7 @@ export function DocumentForm({
                 value={field.state.value}
                 onChange={(e) => field.handleChange(e.target.value)}
                 onBlur={field.handleBlur}
-                placeholder="Detailed description of the document..."
+                placeholder={t('descriptionPlaceholder')}
                 rows={4}
                 error={!!field.state.meta.errors.length}
               />
@@ -236,7 +236,10 @@ export function DocumentForm({
         {/* File Name */}
         <form.Field name="fileName">
           {(field) => (
-            <FormField label="File Name" error={field.state.meta.errors[0]}>
+            <FormField
+              label={tc('fileName')}
+              error={field.state.meta.errors[0]}
+            >
               <Input
                 name={field.name}
                 value={field.state.value}
@@ -252,7 +255,10 @@ export function DocumentForm({
         {/* MIME Type */}
         <form.Field name="mimeType">
           {(field) => (
-            <FormField label="MIME Type" error={field.state.meta.errors[0]}>
+            <FormField
+              label={tc('mimeType')}
+              error={field.state.meta.errors[0]}
+            >
               <Input
                 name={field.name}
                 value={field.state.value}
@@ -269,7 +275,7 @@ export function DocumentForm({
         <form.Field name="fileSize">
           {(field) => (
             <FormField
-              label="File Size (bytes)"
+              label={t('fileSizeBytes')}
               error={field.state.meta.errors[0]}
             >
               <Input
@@ -291,7 +297,10 @@ export function DocumentForm({
         {/* Storage Path */}
         <form.Field name="storagePath">
           {(field) => (
-            <FormField label="Storage Path" error={field.state.meta.errors[0]}>
+            <FormField
+              label={tc('storagePath')}
+              error={field.state.meta.errors[0]}
+            >
               <Input
                 name={field.name}
                 value={field.state.value}
@@ -322,7 +331,7 @@ export function DocumentForm({
             disabled={isSubmitting}
             data-testid="document-cancel"
           >
-            Cancel
+            {tc('cancel')}
           </Button>
         )}
         <Button
@@ -330,11 +339,7 @@ export function DocumentForm({
           disabled={isSubmitting || (branchRequired && !selectedBranchId)}
           data-testid="document-submit"
         >
-          {isSubmitting
-            ? 'Saving...'
-            : document?.id
-              ? 'Update Document'
-              : 'Create Document'}
+          {submitLabel}
         </Button>
       </div>
     </form>

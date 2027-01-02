@@ -3,7 +3,10 @@
 
 import { useState } from 'react'
 import { Check, ChevronDown, X } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { designMultiSelector_i18n_namespace } from './DesignMultiSelector.i18n'
 import type { Design } from '@cascadia/commons/types/design'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { cn } from '@/utils'
 import {
   Badge,
@@ -52,12 +55,15 @@ export function DesignMultiSelector({
   designs,
   value,
   onChange,
-  placeholder = 'Select designs...',
+  placeholder,
   disabled = false,
   className,
   'aria-labelledby': labelledBy,
   'aria-label': ariaLabel,
 }: DesignMultiSelectorProps) {
+  const { t } = useTranslation(designMultiSelector_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
+  const placeholderText = placeholder ?? t('selectDesigns')
   const [open, setOpen] = useState(false)
 
   // Sort designs by code for consistent ordering
@@ -97,7 +103,7 @@ export function DesignMultiSelector({
           // A combobox is not named by its content: without one of these the
           // placeholder is never read.
           aria-labelledby={labelledBy}
-          aria-label={labelledBy ? undefined : (ariaLabel ?? 'Designs')}
+          aria-label={labelledBy ? undefined : (ariaLabel ?? t('designsAria'))}
           disabled={disabled}
           className={cn(
             'w-full justify-between min-h-[2.5rem] h-auto',
@@ -107,7 +113,7 @@ export function DesignMultiSelector({
         >
           <div className="flex flex-wrap gap-1 items-center flex-1">
             {selectedDesigns.length === 0 ? (
-              <span className="text-fg-muted">{placeholder}</span>
+              <span className="text-fg-muted">{placeholderText}</span>
             ) : (
               selectedDesigns.map((design) => (
                 <Badge
@@ -133,7 +139,7 @@ export function DesignMultiSelector({
         <div className="max-h-[300px] overflow-y-auto p-2">
           {designs.length === 0 ? (
             <div className="py-6 text-center text-sm text-fg-muted">
-              No designs available
+              {t('noDesignsAvailable')}
             </div>
           ) : (
             <>
@@ -150,7 +156,7 @@ export function DesignMultiSelector({
               {/* Library designs (if any) - shown separately */}
               {libraryDesigns.length > 0 && regularDesigns.length > 0 && (
                 <div className="px-2 py-1.5 text-xs font-semibold text-fg-muted border-t mt-2 pt-2">
-                  Libraries
+                  {tc('designLibraries')}
                 </div>
               )}
               {libraryDesigns.map((design) => (

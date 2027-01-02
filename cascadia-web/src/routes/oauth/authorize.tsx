@@ -4,8 +4,11 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
+import { oauthAuthorize_i18n_namespace } from './authorize.i18n'
 import type { ConnectedAppAccess } from '@cascadia/commons/auth/connected-app-types'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { Button, Card } from '@/components/ui'
 import { Label } from '@/components/ui/Label'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
@@ -32,35 +35,22 @@ export const Route = createFileRoute('/oauth/authorize')({
 
 const ACCESS_OPTIONS: Array<{
   value: ConnectedAppAccess
-  label: string
-  description: string
-}> = [
-  {
-    value: 'read',
-    label: 'Read only',
-    description: 'Search and look things up. It cannot change anything.',
-  },
-  {
-    value: 'write',
-    label: 'Read and make changes',
-    description:
-      'Also create and edit, within the permissions you already have.',
-  },
-]
+}> = [{ value: 'read' }, { value: 'write' }]
 
 function AuthorizePage() {
+  const { t } = useTranslation(oauthAuthorize_i18n_namespace)
   const { request } = Route.useSearch()
 
   return (
     <div className="min-h-screen flex items-center justify-center px-4 bg-canvas">
       <Card className="w-full max-w-md p-6">
         <div className="flex justify-center mb-4">
-          <img src={cascadiaLogo} alt="Cascadia PLM" className="h-12 w-12" />
+          <img src={cascadiaLogo} alt={t('logoAlt')} className="h-12 w-12" />
         </div>
         {request ? (
           <Approval request={request} />
         ) : (
-          <Problem message="This address is missing the request it belongs to. Start again from the app." />
+          <Problem message={t('missingRequest')} />
         )}
       </Card>
     </div>
@@ -68,17 +58,18 @@ function AuthorizePage() {
 }
 
 function Problem({ message }: { message: string }) {
+  const { t } = useTranslation(oauthAuthorize_i18n_namespace)
   return (
     <div className="space-y-3 text-center" data-testid="connect-problem">
-      <h1 className="text-xl font-semibold text-fg">
-        This app cannot be connected
-      </h1>
+      <h1 className="text-xl font-semibold text-fg">{t('cannotConnect')}</h1>
       <p className="text-sm text-fg-secondary">{message}</p>
     </div>
   )
 }
 
 function Approval({ request }: { request: string }) {
+  const { t } = useTranslation(oauthAuthorize_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { data: app, error } = useQuery(connectionRequestQuery(request))
   const { data: session } = useQuery(authSessionQuery())
   const [chosen, setChosen] = useState<ConnectedAppAccess | null>(null)
@@ -102,11 +93,15 @@ function Approval({ request }: { request: string }) {
 
   if (answer.isPending || answer.isSuccess) {
     return (
-      <Waiting label={`Taking you back to ${app?.appName ?? 'the app'}…`} />
+      <Waiting
+        label={t('takingYouBack', {
+          app: app?.appName ?? 'the app',
+        })}
+      />
     )
   }
   if (error) return <Problem message={error.message} />
-  if (!app) return <Waiting label="Checking which app is asking…" />
+  if (!app) return <Waiting label={t('checkingApp')} />
 
   const access = chosen ?? app.requestedAccess
   const options = ACCESS_OPTIONS.filter(
@@ -117,20 +112,21 @@ function Approval({ request }: { request: string }) {
     <div className="space-y-6">
       <div className="text-center">
         <h1 className="text-xl font-semibold text-fg mb-1">
-          Connect {app.appName} to Cascadia?
+          {t('connectQuestion', { app: app.appName })}
         </h1>
         <p className="text-sm text-fg-muted">
-          {app.appName}, published by {app.appHost}, will act as you:{' '}
-          <span className="font-medium text-fg">
-            {session?.user?.name ?? session?.user?.email}
-          </span>
+          {t('appDescription', {
+            app: app.appName,
+            host: app.appHost,
+            user: session?.user?.name ?? session?.user?.email ?? '',
+          })}
         </p>
       </div>
 
       <RadioGroup
         value={access}
         onValueChange={(value) => setChosen(value as ConnectedAppAccess)}
-        aria-label="What it may do"
+        aria-label={t('whatItMayDo')}
         className="gap-3"
       >
         {options.map((option) => (
@@ -145,9 +141,13 @@ function Approval({ request }: { request: string }) {
               className="mt-0.5 shrink-0"
             />
             <span className="space-y-1">
-              <span className="block font-medium text-fg">{option.label}</span>
+              <span className="block font-medium text-fg">
+                {option.value === 'read' ? t('readOnly') : t('readWrite')}
+              </span>
               <span className="block text-sm font-normal text-fg-muted">
-                {option.description}
+                {option.value === 'read'
+                  ? t('readOnlyDescription')
+                  : t('readWriteDescription')}
               </span>
             </span>
           </Label>
@@ -156,13 +156,14 @@ function Approval({ request }: { request: string }) {
 
       {app.returnsToThisComputer ? (
         <p className="text-sm text-warning-fg bg-warning-soft border border-warning-border rounded px-4 py-3">
-          This hands access to a program running on this computer (
-          {app.returnHost}). Continue only if you just started connecting from{' '}
-          {app.appName} yourself.
+          {t('localWarning', {
+            host: app.returnHost,
+            app: app.appName,
+          })}
         </p>
       ) : (
         <p className="text-sm text-fg-muted">
-          You will be sent back to {app.returnHost}.
+          {t('sentBackTo', { host: app.returnHost })}
         </p>
       )}
 
@@ -179,20 +180,18 @@ function Approval({ request }: { request: string }) {
           onClick={() => answer.mutate(null)}
           data-testid="connect-cancel"
         >
-          Cancel
+          {tc('cancel')}
         </Button>
         <Button
           className="flex-1"
           onClick={() => answer.mutate(access)}
           data-testid="connect-approve"
         >
-          Connect
+          {t('connect')}
         </Button>
       </div>
 
-      <p className="text-xs text-fg-muted text-center">
-        You can disconnect it at any time from your profile, under API Keys.
-      </p>
+      <p className="text-xs text-fg-muted text-center">{t('disconnectHint')}</p>
     </div>
   )
 }

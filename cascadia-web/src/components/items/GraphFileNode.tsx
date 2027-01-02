@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
+import { useTranslation } from 'react-i18next'
 
 import { memo } from 'react'
 import { Handle, Position } from '@xyflow/react'
@@ -19,6 +20,8 @@ import {
   FILE_CATEGORY_DEFINITIONS,
   isFileCategory,
 } from '@cascadia/commons/vault/file-categories'
+import { graphFileNode_i18n_namespace } from './GraphFileNode.i18n'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 interface GraphFileNodeProps {
   data: {
@@ -62,6 +65,8 @@ function FileTypeIcon({
  * category, and a download affordance.
  */
 export const GraphFileNode = memo(({ data }: GraphFileNodeProps) => {
+  const { t } = useTranslation(graphFileNode_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const {
     fileId,
     fileName,
@@ -121,7 +126,7 @@ export const GraphFileNode = memo(({ data }: GraphFileNodeProps) => {
             hover:text-accent-fg
             transition-colors
           "
-          title="Download file"
+          title={t('download')}
         >
           <Download className="h-4 w-4" />
         </a>
@@ -130,7 +135,7 @@ export const GraphFileNode = memo(({ data }: GraphFileNodeProps) => {
       {/* Badges */}
       <div className="flex flex-wrap gap-1">
         <span className="text-xs px-2 py-0.5 rounded bg-accent-soft text-accent-fg">
-          File
+          {t('file')}
         </span>
         {categoryLabel && (
           <span className="text-xs px-2 py-0.5 rounded bg-surface-strong text-fg-secondary">
@@ -139,7 +144,7 @@ export const GraphFileNode = memo(({ data }: GraphFileNodeProps) => {
         )}
         {isPrimaryModel && (
           <span className="text-xs px-2 py-0.5 rounded bg-success-soft text-success-fg">
-            Primary
+            {tc('primaryFile')}
           </span>
         )}
       </div>

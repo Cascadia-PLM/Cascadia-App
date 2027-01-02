@@ -3,7 +3,9 @@
 
 import { MarkerType } from '@xyflow/react'
 import { catalogEntry } from '@cascadia/commons/items/relationships/catalog'
+import { edgeStyles_i18n_namespace } from './edgeStyles.i18n'
 import type { Edge, Node } from '@xyflow/react'
+import { i18n } from '@/i18n'
 
 /**
  * Shared edge presentation for the relationship graphs — the item graph on a
@@ -116,7 +118,9 @@ export function graphEdgeVisuals(kind: GraphEdgeKind): GraphEdgeVisuals {
  * to flip too: "usage of" would then read backwards against the arrow, while
  * "used by" reads correctly as "definition used by usage".
  */
-export const USAGE_EDGE_LABEL = 'used by'
+export function usageEdgeLabel(): string {
+  return i18n.getFixedT(null, edgeStyles_i18n_namespace)('usageEdgeLabel')
+}
 
 /** Display name of a graph node: items by number, scopes by code, files by name. */
 function nodeDisplayLabel(data: Record<string, unknown>): string | undefined {

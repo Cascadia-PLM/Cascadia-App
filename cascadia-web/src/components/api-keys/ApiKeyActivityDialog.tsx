@@ -2,7 +2,9 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { useQuery } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import { Info } from 'lucide-react'
+import { apiKeyActivityDialog_i18n_namespace } from './ApiKeyActivityDialog.i18n'
 import type { ApiKeyEvent, ApiKeyRecord } from '@/query'
 import { Badge } from '@/components/ui'
 import {
@@ -13,6 +15,7 @@ import {
   DialogTitle,
 } from '@/components/ui/Dialog'
 import { adminApiKeyActivityQuery, myApiKeyActivityQuery } from '@/query'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   Table,
   TableBody,
@@ -27,14 +30,6 @@ interface ApiKeyActivityDialogProps {
   /** Admin reads any key's activity; self-service only the caller's own. */
   scope: 'admin' | 'self'
   onClose: () => void
-}
-
-const OUTCOME_LABELS: Record<string, string> = {
-  success: 'Authenticated',
-  expired: 'Rejected — expired',
-  disabled: 'Rejected — disabled',
-  revoked: 'Rejected — revoked',
-  inactive_user: 'Rejected — owner inactive',
 }
 
 function outcomeVariant(outcome: string) {
@@ -56,6 +51,7 @@ export function ApiKeyActivityDialog({
   scope,
   onClose,
 }: ApiKeyActivityDialogProps) {
+  const { t } = useTranslation(apiKeyActivityDialog_i18n_namespace)
   return (
     <Dialog
       open={apiKey !== null}
@@ -65,10 +61,13 @@ export function ApiKeyActivityDialog({
     >
       <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Activity</DialogTitle>
+          <DialogTitle>{t('title')}</DialogTitle>
           <DialogDescription>
             {apiKey
-              ? `${apiKey.name} (${apiKey.keyPrefix}…) — most recent first.`
+              ? t('description', {
+                  name: apiKey.name,
+                  prefix: apiKey.keyPrefix,
+                })
               : ''}
           </DialogDescription>
         </DialogHeader>
@@ -90,6 +89,8 @@ function ActivityBody({
   keyId: string
   scope: 'admin' | 'self'
 }) {
+  const { t } = useTranslation(apiKeyActivityDialog_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const {
     data: events = [],
     isPending,
@@ -101,7 +102,7 @@ function ActivityBody({
   )
 
   if (isPending) {
-    return <p className="text-sm text-fg-muted">Loading activity…</p>
+    return <p className="text-sm text-fg-muted">{t('loading')}</p>
   }
 
   if (error) {
@@ -116,26 +117,20 @@ function ActivityBody({
     <div className="space-y-3">
       <div className="flex items-start gap-2 text-xs text-fg-muted">
         <Info className="w-3.5 h-3.5 mt-0.5 shrink-0" />
-        <span>
-          Successful requests are sampled at most once a minute, so this is a
-          usage timeline rather than a complete request log. Every rejection is
-          recorded.
-        </span>
+        <span>{t('samplingNote')}</span>
       </div>
 
       {events.length === 0 ? (
-        <p className="text-sm text-fg-muted">
-          No activity recorded for this key yet.
-        </p>
+        <p className="text-sm text-fg-muted">{t('noActivity')}</p>
       ) : (
         <div className="overflow-x-auto">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>When</TableHead>
-                <TableHead>Outcome</TableHead>
-                <TableHead>Request</TableHead>
-                <TableHead>Source</TableHead>
+                <TableHead>{tc('when')}</TableHead>
+                <TableHead>{t('outcome')}</TableHead>
+                <TableHead>{t('request')}</TableHead>
+                <TableHead>{tc('source')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -149,7 +144,22 @@ function ActivityBody({
                       variant={outcomeVariant(event.outcome)}
                       className="text-xs"
                     >
-                      {OUTCOME_LABELS[event.outcome] ?? event.outcome}
+                      {(() => {
+                        switch (event.outcome) {
+                          case 'success':
+                            return t('outcomeSuccess')
+                          case 'expired':
+                            return t('outcomeExpired')
+                          case 'disabled':
+                            return t('outcomeDisabled')
+                          case 'revoked':
+                            return t('outcomeRevoked')
+                          case 'inactive_user':
+                            return t('outcomeInactiveUser')
+                          default:
+                            return event.outcome
+                        }
+                      })()}
                     </Badge>
                   </TableCell>
                   <TableCell>

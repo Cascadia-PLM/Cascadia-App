@@ -11,7 +11,9 @@ import {
   Package,
   Plus,
 } from 'lucide-react'
-import { strings } from '../strings'
+import { useTranslation } from 'react-i18next'
+import { setup_i18n_namespace } from '../setup.i18n'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { designListQuery, programListQuery } from '@/query'
 import {
   Button,
@@ -71,6 +73,8 @@ async function readErrorMessage(
 }
 
 export function ProgramsStep({ onCompleted }: ProgramsStepProps) {
+  const { t } = useTranslation(setup_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const [createdPrograms, setCreatedPrograms] = useState<Array<CreatedProgram>>(
     [],
   )
@@ -133,7 +137,7 @@ export function ProgramsStep({ onCompleted }: ProgramsStepProps) {
 
   const handleCreateProgram = async () => {
     if (!programForm.name.trim() || !programForm.code.trim()) {
-      setProgramError('Name and code are required')
+      setProgramError(t('nameAndCodeRequired'))
       return
     }
     setSavingProgram(true)
@@ -149,7 +153,7 @@ export function ProgramsStep({ onCompleted }: ProgramsStepProps) {
       })
       if (!response.ok) {
         throw new Error(
-          await readErrorMessage(response, 'Failed to create program'),
+          await readErrorMessage(response, t('failedToCreateProgram')),
         )
       }
       const json = await response.json()
@@ -167,7 +171,7 @@ export function ProgramsStep({ onCompleted }: ProgramsStepProps) {
 
   const handleCreateDesign = async () => {
     if (!designForm.name.trim() || !designForm.code.trim()) {
-      setDesignError('Name and code are required')
+      setDesignError(t('nameAndCodeRequired'))
       return
     }
     setSavingDesign(true)
@@ -185,7 +189,7 @@ export function ProgramsStep({ onCompleted }: ProgramsStepProps) {
       })
       if (!response.ok) {
         throw new Error(
-          await readErrorMessage(response, 'Failed to create design'),
+          await readErrorMessage(response, t('failedToCreateDesign')),
         )
       }
       const json = await response.json()
@@ -202,11 +206,11 @@ export function ProgramsStep({ onCompleted }: ProgramsStepProps) {
 
   const handleCreatePart = async () => {
     if (!partForm.name.trim()) {
-      setPartError('Part name is required')
+      setPartError(t('partNameRequired'))
       return
     }
     if (!partForm.designId) {
-      setPartError('Pick a design')
+      setPartError(t('pickDesign'))
       return
     }
     setSavingPart(true)
@@ -224,7 +228,7 @@ export function ProgramsStep({ onCompleted }: ProgramsStepProps) {
       })
       if (!response.ok) {
         throw new Error(
-          await readErrorMessage(response, 'Failed to create part'),
+          await readErrorMessage(response, t('failedToCreatePart')),
         )
       }
       const json = await response.json()
@@ -250,7 +254,7 @@ export function ProgramsStep({ onCompleted }: ProgramsStepProps) {
       })
       if (!response.ok) {
         throw new Error(
-          await readErrorMessage(response, 'Failed to load sample catalog'),
+          await readErrorMessage(response, t('failedToLoadCatalog')),
         )
       }
       const json = await response.json()
@@ -278,10 +282,10 @@ export function ProgramsStep({ onCompleted }: ProgramsStepProps) {
         <Database className="w-6 h-6 text-fg-secondary" />
         <div>
           <h2 className="text-2xl font-semibold text-fg">
-            {strings.steps.programs.title}
+            {t('programsTitle')}
           </h2>
           <p className="text-sm text-fg-secondary">
-            {strings.steps.programs.description}
+            {t('programsDescription')}
           </p>
         </div>
       </div>
@@ -289,30 +293,30 @@ export function ProgramsStep({ onCompleted }: ProgramsStepProps) {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Create program</CardTitle>
-            <CardDescription>e.g. ROBOTARM-V1</CardDescription>
+            <CardTitle className="text-base">{t('createProgram')}</CardTitle>
+            <CardDescription>{t('programCodeExample')}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
             <div className="space-y-1">
-              <Label htmlFor="prog-name">Name</Label>
+              <Label htmlFor="prog-name">{tc('name')}</Label>
               <Input
                 id="prog-name"
                 value={programForm.name}
                 onChange={(e) =>
                   setProgramForm({ ...programForm, name: e.target.value })
                 }
-                placeholder="Robot Arm V1"
+                placeholder={t('programNamePlaceholder')}
               />
             </div>
             <div className="space-y-1">
-              <Label htmlFor="prog-code">Code</Label>
+              <Label htmlFor="prog-code">{tc('code')}</Label>
               <Input
                 id="prog-code"
                 value={programForm.code}
                 onChange={(e) =>
                   setProgramForm({ ...programForm, code: e.target.value })
                 }
-                placeholder="ROBOTARM-V1"
+                placeholder={t('programCodePlaceholder')}
                 className="font-mono"
               />
             </div>
@@ -331,11 +335,11 @@ export function ProgramsStep({ onCompleted }: ProgramsStepProps) {
               ) : (
                 <Plus className="w-4 h-4 mr-2" />
               )}
-              Create program
+              {t('createProgram')}
             </Button>
             {programs.length > 0 && (
               <p className="text-xs text-fg-muted">
-                {programs.length} program{programs.length > 1 ? 's' : ''} total
+                {t('programsTotal', { count: programs.length })}
               </p>
             )}
           </CardContent>
@@ -343,37 +347,35 @@ export function ProgramsStep({ onCompleted }: ProgramsStepProps) {
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Create design</CardTitle>
-            <CardDescription>
-              Container for a related set of items
-            </CardDescription>
+            <CardTitle className="text-base">{t('createDesign')}</CardTitle>
+            <CardDescription>{t('designDescription')}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
             <div className="space-y-1">
-              <Label htmlFor="des-name">Name</Label>
+              <Label htmlFor="des-name">{tc('name')}</Label>
               <Input
                 id="des-name"
                 value={designForm.name}
                 onChange={(e) =>
                   setDesignForm({ ...designForm, name: e.target.value })
                 }
-                placeholder="Forearm Assembly"
+                placeholder={t('designNamePlaceholder')}
               />
             </div>
             <div className="space-y-1">
-              <Label htmlFor="des-code">Code</Label>
+              <Label htmlFor="des-code">{tc('code')}</Label>
               <Input
                 id="des-code"
                 value={designForm.code}
                 onChange={(e) =>
                   setDesignForm({ ...designForm, code: e.target.value })
                 }
-                placeholder="FOREARM"
+                placeholder={t('designCodePlaceholder')}
                 className="font-mono"
               />
             </div>
             <div className="space-y-1">
-              <Label htmlFor="des-program">Program (optional)</Label>
+              <Label htmlFor="des-program">{t('programOptionalLabel')}</Label>
               <Select
                 value={designForm.programId || 'none'}
                 onValueChange={(v) =>
@@ -384,10 +386,10 @@ export function ProgramsStep({ onCompleted }: ProgramsStepProps) {
                 }
               >
                 <SelectTrigger id="des-program">
-                  <SelectValue placeholder="None" />
+                  <SelectValue placeholder={tc('none')} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="none">No program</SelectItem>
+                  <SelectItem value="none">{t('noProgram')}</SelectItem>
                   {programs.map((p) => (
                     <SelectItem key={p.id} value={p.id}>
                       {p.name}
@@ -411,30 +413,30 @@ export function ProgramsStep({ onCompleted }: ProgramsStepProps) {
               ) : (
                 <Plus className="w-4 h-4 mr-2" />
               )}
-              Create design
+              {t('createDesign')}
             </Button>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Add a part</CardTitle>
-            <CardDescription>Quick smoke test of part creation</CardDescription>
+            <CardTitle className="text-base">{t('addPart')}</CardTitle>
+            <CardDescription>{t('addPartDescription')}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
             <div className="space-y-1">
-              <Label htmlFor="part-name">Name</Label>
+              <Label htmlFor="part-name">{tc('name')}</Label>
               <Input
                 id="part-name"
                 value={partForm.name}
                 onChange={(e) =>
                   setPartForm({ ...partForm, name: e.target.value })
                 }
-                placeholder="Forearm Bracket"
+                placeholder={t('partNamePlaceholder')}
               />
             </div>
             <div className="space-y-1">
-              <Label htmlFor="part-type">Type</Label>
+              <Label htmlFor="part-type">{tc('type')}</Label>
               <Select
                 value={partForm.partType}
                 onValueChange={(v) =>
@@ -448,21 +450,23 @@ export function ProgramsStep({ onCompleted }: ProgramsStepProps) {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="Manufacture">Manufacture</SelectItem>
-                  <SelectItem value="Purchase">Purchase</SelectItem>
-                  <SelectItem value="Phantom">Phantom</SelectItem>
-                  <SelectItem value="Software">Software</SelectItem>
+                  <SelectItem value="Manufacture">
+                    {t('manufacture')}
+                  </SelectItem>
+                  <SelectItem value="Purchase">{t('purchase')}</SelectItem>
+                  <SelectItem value="Phantom">{t('phantom')}</SelectItem>
+                  <SelectItem value="Software">{t('software')}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
             <div className="space-y-1">
-              <Label htmlFor="part-design">Design</Label>
+              <Label htmlFor="part-design">{t('design')}</Label>
               <Select
                 value={partForm.designId}
                 onValueChange={(v) => setPartForm({ ...partForm, designId: v })}
               >
                 <SelectTrigger id="part-design">
-                  <SelectValue placeholder="Pick a design" />
+                  <SelectValue placeholder={t('pickDesignPlaceholder')} />
                 </SelectTrigger>
                 <SelectContent>
                   {designs.map((d) => (
@@ -486,12 +490,11 @@ export function ProgramsStep({ onCompleted }: ProgramsStepProps) {
               ) : (
                 <Plus className="w-4 h-4 mr-2" />
               )}
-              Add part
+              {t('addPartButton')}
             </Button>
             {createdParts.length > 0 && (
               <p className="text-xs text-fg-muted">
-                {createdParts.length} part
-                {createdParts.length > 1 ? 's' : ''} created
+                {t('partsCreated', { count: createdParts.length })}
               </p>
             )}
           </CardContent>
@@ -502,12 +505,9 @@ export function ProgramsStep({ onCompleted }: ProgramsStepProps) {
         <CardHeader>
           <div className="flex items-center gap-2">
             <Package className="w-5 h-5 text-fg-secondary" />
-            <CardTitle>Sample data</CardTitle>
+            <CardTitle>{t('sampleData')}</CardTitle>
           </div>
-          <CardDescription>
-            Load the bundled fastener and raw stock catalog so the design engine
-            has a baseline to draw from. Safe to re-run.
-          </CardDescription>
+          <CardDescription>{t('sampleDataDescription')}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="flex items-center gap-3 flex-wrap">
@@ -521,13 +521,15 @@ export function ProgramsStep({ onCompleted }: ProgramsStepProps) {
               ) : (
                 <Package className="w-4 h-4 mr-2" />
               )}
-              Load standard catalog
+              {t('loadStandardCatalog')}
             </Button>
             {catalogResult && (
               <span className="flex items-center gap-1 text-sm text-success-fg">
                 <CheckCircle className="w-4 h-4" />
-                {catalogResult.inserted} entries added, {catalogResult.skipped}{' '}
-                skipped
+                {t('catalogLoaded', {
+                  inserted: catalogResult.inserted,
+                  skipped: catalogResult.skipped,
+                })}
               </span>
             )}
             {catalogError && (
@@ -537,19 +539,13 @@ export function ProgramsStep({ onCompleted }: ProgramsStepProps) {
 
           <div className="text-sm text-fg-secondary flex items-center gap-2">
             <FileText className="w-4 h-4" />
-            <span>
-              For larger datasets, you can bulk-import parts from a CSV at{' '}
-              <a href="/api/import/parts" className="text-accent-fg underline">
-                /api/import/parts
-              </a>{' '}
-              once setup is finished.
-            </span>
+            <span>{t('largerDatasets')}</span>
           </div>
         </CardContent>
       </Card>
 
       <div>
-        <Button onClick={onCompleted}>Continue</Button>
+        <Button onClick={onCompleted}>{t('continue')}</Button>
       </div>
     </div>
   )

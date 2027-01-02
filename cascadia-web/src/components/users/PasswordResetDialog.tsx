@@ -2,6 +2,8 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { passwordResetDialog_i18n_namespace } from './PasswordResetDialog.i18n'
 import {
   Button,
   Dialog,
@@ -13,6 +15,7 @@ import {
   FormField,
   Input,
 } from '@/components/ui'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 interface PasswordResetUser {
   id: string
@@ -33,6 +36,8 @@ export function PasswordResetDialog({
   onClose,
   onSave,
 }: PasswordResetDialogProps) {
+  const { t } = useTranslation(passwordResetDialog_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -42,17 +47,17 @@ export function PasswordResetDialog({
     if (!user) return
 
     if (password.length < 8) {
-      setError('Password must be at least 8 characters')
+      setError(t('passwordMinLength'))
       return
     }
 
     if (password.length > 128) {
-      setError('Password must not exceed 128 characters')
+      setError(t('passwordMaxLength'))
       return
     }
 
     if (password !== confirmPassword) {
-      setError('Passwords do not match')
+      setError(t('passwordsMismatch'))
       return
     }
 
@@ -66,9 +71,7 @@ export function PasswordResetDialog({
       onClose()
     } catch (saveError) {
       setError(
-        saveError instanceof Error
-          ? saveError.message
-          : 'Failed to reset password',
+        saveError instanceof Error ? saveError.message : t('failedReset'),
       )
     } finally {
       setIsSubmitting(false)
@@ -88,18 +91,17 @@ export function PasswordResetDialog({
     <Dialog open={open} onOpenChange={(nextOpen) => !nextOpen && handleClose()}>
       <DialogContent className="sm:max-w-[425px]">
         <DialogHeader>
-          <DialogTitle>Reset Password</DialogTitle>
+          <DialogTitle>{tc('resetPassword')}</DialogTitle>
           <DialogDescription>
-            Set a new password for {user.name || user.email}. This will sign
-            them out of all active sessions.
+            {t('resetDescription', { name: user.name || user.email })}
           </DialogDescription>
         </DialogHeader>
 
         <div className="py-6 space-y-4">
           <FormField
-            label="New Password"
+            label={t('newPassword')}
             required
-            helpText="8 to 128 characters"
+            helpText={t('passwordHelp')}
           >
             <Input
               type="password"
@@ -112,7 +114,7 @@ export function PasswordResetDialog({
             />
           </FormField>
 
-          <FormField label="Confirm Password" required>
+          <FormField label={t('confirmPassword')} required>
             <Input
               type="password"
               value={confirmPassword}
@@ -133,10 +135,10 @@ export function PasswordResetDialog({
             onClick={handleClose}
             disabled={isSubmitting}
           >
-            Cancel
+            {tc('cancel')}
           </Button>
           <Button onClick={handleSave} disabled={isSubmitting}>
-            {isSubmitting ? 'Resetting...' : 'Reset Password'}
+            {isSubmitting ? t('resetting') : tc('resetPassword')}
           </Button>
         </DialogFooter>
       </DialogContent>

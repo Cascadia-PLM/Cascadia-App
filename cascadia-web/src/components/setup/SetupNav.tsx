@@ -2,8 +2,10 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { ArrowLeft, ArrowRight } from 'lucide-react'
-import { strings } from './strings'
+import { useTranslation } from 'react-i18next'
+import { setup_i18n_namespace } from './setup.i18n'
 import type { WizardStep } from './strings'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { Button } from '@/components/ui'
 
 interface SetupNavProps {
@@ -23,6 +25,8 @@ export function SetupNav({
   canBack,
   canNext,
 }: SetupNavProps) {
+  const { t } = useTranslation(setup_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   if (current === 'summary') return null
 
   return (
@@ -33,7 +37,7 @@ export function SetupNav({
         disabled={!onSkipStep}
         size="sm"
       >
-        {strings.actions.skipStep}
+        {t('skipStep')}
       </Button>
       <div className="flex items-center gap-2">
         <Button
@@ -43,10 +47,10 @@ export function SetupNav({
           size="sm"
         >
           <ArrowLeft className="w-4 h-4 mr-1" />
-          {strings.actions.back}
+          {tc('back')}
         </Button>
         <Button onClick={onNext} disabled={!canNext} size="sm">
-          {strings.actions.next}
+          {tc('next')}
           <ArrowRight className="w-4 h-4 ml-1" />
         </Button>
       </div>

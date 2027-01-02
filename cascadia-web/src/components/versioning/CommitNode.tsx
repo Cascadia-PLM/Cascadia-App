@@ -2,8 +2,10 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { memo } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Handle, Position } from '@xyflow/react'
 import { GitCommit, GitMerge, Layers, Tag } from 'lucide-react'
+import { commitNode_i18n_namespace } from './CommitNode.i18n'
 import type { NodeProps } from '@xyflow/react'
 import type { CommitGraphNode } from '@cascadia/commons/versioning/graph-types'
 import { Badge } from '@/components/ui/Badge'
@@ -102,15 +104,16 @@ function truncateMessage(message: string, maxLength: number = 40): string {
 const COMMIT_NODE_WIDTH = 220
 
 function CommitNodeComponent({ data, selected }: NodeProps<CommitGraphNode>) {
+  const { t } = useTranslation(commitNode_i18n_namespace)
   const colors = getColorClasses(data.branchType)
   const hasTags = data.tags && data.tags.length > 0
   const changeStats = formatChangeStats(data.changeStats)
   // Show merge icon for merge commits OR ECO release commits
   const isChangeOrderRelated = data.isMergeCommit || !!data.changeOrderItemId
   const hasChangeOrderNumber = !!data.ecoNumber
+  const consolidatedCount = data.consolidatedCount ?? 0
   // Check if this is a consolidated node
-  const isConsolidated =
-    data.isConsolidated && (data.consolidatedCount ?? 0) > 1
+  const isConsolidated = data.isConsolidated && consolidatedCount > 1
 
   const handleClick = () => {
     if (data.onViewCommit) {
@@ -163,7 +166,7 @@ function CommitNodeComponent({ data, selected }: NodeProps<CommitGraphNode>) {
             {/* Consolidated count badge */}
             {isConsolidated && (
               <Badge variant="secondary" className="text-xs py-0 px-1.5">
-                {data.consolidatedCount} commits
+                {t('commitCount', { count: consolidatedCount })}
               </Badge>
             )}
             {/* Change stats badge */}

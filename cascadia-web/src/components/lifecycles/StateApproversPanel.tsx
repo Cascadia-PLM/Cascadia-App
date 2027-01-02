@@ -2,8 +2,10 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { Loader2, Plus, Trash2, User, Users } from 'lucide-react'
+import { stateApproversPanel_i18n_namespace } from './StateApproversPanel.i18n'
 import {
   Button,
   Label,
@@ -17,6 +19,7 @@ import { apiFetch } from '@/api/client'
 import { useInvalidateResources } from '@/query/hooks'
 import { stateApproversQuery } from '@/query/options/lifecycles'
 import { activeUserListQuery, roleListQuery } from '@/query/options/users'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 interface StateApproversPanelProps {
   workflowDefinitionId: string
@@ -27,6 +30,8 @@ export function StateApproversPanel({
   workflowDefinitionId,
   stateId,
 }: StateApproversPanelProps) {
+  const { t } = useTranslation(stateApproversPanel_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const [saving, setSaving] = useState(false)
   const [showAddForm, setShowAddForm] = useState(false)
   const [newApproverType, setNewApproverType] = useState<'user' | 'role'>(
@@ -136,7 +141,7 @@ export function StateApproversPanel({
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
-        <Label className="text-xs font-medium">Approvers</Label>
+        <Label className="text-xs font-medium">{t('approvers')}</Label>
         {!showAddForm && (
           <Button
             type="button"
@@ -146,7 +151,7 @@ export function StateApproversPanel({
             className="h-6 px-2 text-xs"
           >
             <Plus className="h-3 w-3 mr-1" />
-            Add
+            {tc('add')}
           </Button>
         )}
       </div>
@@ -163,23 +168,29 @@ export function StateApproversPanel({
               }}
             >
               <SelectTrigger
-                aria-label="Approver type"
+                aria-label={t('approverTypeAria')}
                 className="h-7 text-xs w-20"
               >
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="role">Role</SelectItem>
-                <SelectItem value="user">User</SelectItem>
+                <SelectItem value="role">{tc('role')}</SelectItem>
+                <SelectItem value="user">{tc('user')}</SelectItem>
               </SelectContent>
             </Select>
 
             <Select value={newApproverId} onValueChange={setNewApproverId}>
               <SelectTrigger
-                aria-label="Approver"
+                aria-label={t('approverAria')}
                 className="h-7 text-xs flex-1"
               >
-                <SelectValue placeholder={`Select ${newApproverType}...`} />
+                <SelectValue
+                  placeholder={
+                    newApproverType === 'user'
+                      ? t('selectUser')
+                      : t('selectRole')
+                  }
+                />
               </SelectTrigger>
               <SelectContent>
                 {newApproverType === 'user'
@@ -204,7 +215,7 @@ export function StateApproversPanel({
               onChange={(e) => setNewApproverRequired(e.target.checked)}
               className="rounded border-border-strong h-3 w-3"
             />
-            <span className="text-xs text-fg-secondary">Required</span>
+            <span className="text-xs text-fg-secondary">{tc('required')}</span>
           </label>
 
           <div className="flex gap-2 justify-end">
@@ -218,7 +229,7 @@ export function StateApproversPanel({
               }}
               className="h-6 px-2 text-xs"
             >
-              Cancel
+              {tc('cancel')}
             </Button>
             <Button
               type="button"
@@ -227,7 +238,11 @@ export function StateApproversPanel({
               disabled={!newApproverId || saving}
               className="h-6 px-2 text-xs"
             >
-              {saving ? <Loader2 className="h-3 w-3 animate-spin" /> : 'Add'}
+              {saving ? (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              ) : (
+                tc('add')
+              )}
             </Button>
           </div>
         </div>
@@ -235,9 +250,7 @@ export function StateApproversPanel({
 
       {/* Approvers List */}
       {approvers.length === 0 && !showAddForm ? (
-        <p className="text-xs text-fg-muted italic">
-          No approvers configured. Anyone can transition from this state.
-        </p>
+        <p className="text-xs text-fg-muted italic">{t('noApprovers')}</p>
       ) : (
         <div className="space-y-1.5">
           {approvers.map((approver) => (
@@ -251,7 +264,7 @@ export function StateApproversPanel({
                 <User className="h-3.5 w-3.5 text-fg-subtle flex-shrink-0" />
               )}
               <span className="text-xs flex-1 truncate">
-                {approver.approverName || 'Unknown'}
+                {approver.approverName || tc('unknown')}
               </span>
               <label className="flex items-center gap-1">
                 <input
@@ -263,10 +276,10 @@ export function StateApproversPanel({
                   disabled={saving}
                   className="rounded border-border-strong h-3 w-3"
                 />
-                <span className="text-xs text-fg-muted">Req</span>
+                <span className="text-xs text-fg-muted">{tc('required')}</span>
               </label>
               <Button
-                aria-label="Delete"
+                aria-label={tc('delete')}
                 type="button"
                 variant="ghost"
                 size="icon"

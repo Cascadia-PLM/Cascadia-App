@@ -4,7 +4,9 @@
 import { useEffect, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Check, ChevronDown, Clock, GitBranch, Tag } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { BRANCH_TYPES } from '@cascadia/commons/versioning/branch-types'
+import { versionContextSelector_i18n_namespace } from './VersionContextSelector.i18n'
 import type { VersionContext } from '@/hooks/useVersionContext'
 import {
   Select,
@@ -29,6 +31,7 @@ import {
   designTagsQuery,
   itemAvailableContextsQuery,
 } from '@/query'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 interface Branch {
   id: string
@@ -76,6 +79,8 @@ export function VersionContextSelector({
   itemId,
   variant = 'default',
 }: VersionContextSelectorProps) {
+  const { t } = useTranslation(versionContextSelector_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   // On an item detail page the picker offers only contexts where the item
   // exists; elsewhere it offers the design's branches and tags. Exactly one
   // of these pairs is enabled at a time.
@@ -112,7 +117,7 @@ export function VersionContextSelector({
   const tags = useMemo(
     () =>
       itemId
-        ? (itemContexts?.tags ?? NO_TAGS).filter((t) => t.exists !== false)
+        ? (itemContexts?.tags ?? NO_TAGS).filter((tag) => tag.exists !== false)
         : designTags,
     [itemId, itemContexts, designTags],
   )
@@ -136,7 +141,7 @@ export function VersionContextSelector({
       (value?.type === 'main' && mainBranch) ||
       (value?.type === 'branch' &&
         branches.some((b) => b.id === value.branchId)) ||
-      (value?.type === 'tag' && tags.some((t) => t.id === value.tagId))
+      (value?.type === 'tag' && tags.some((tag) => tag.id === value.tagId))
 
     if (!isCurrentValid) {
       // Auto-select first available branch (prefer ECO, then workspace, then main)
@@ -201,7 +206,7 @@ export function VersionContextSelector({
       })
     } else if (newValue.startsWith('tag:')) {
       const tagId = newValue.replace('tag:', '')
-      const tag = tags.find((t) => t.id === tagId)
+      const tag = tags.find((item) => item.id === tagId)
       onChange({
         type: 'tag',
         tagId,
@@ -212,19 +217,19 @@ export function VersionContextSelector({
 
   // Get display label for current value
   const getDisplayLabel = () => {
-    if (value?.type === 'main') return 'Main'
+    if (value?.type === 'main') return t('main')
     if (value?.type === 'branch') {
       const branch = branches.find((b) => b.id === value.branchId)
-      return branch?.name || 'Branch'
+      return branch?.name || tc('branch')
     }
     if (value?.type === 'tag') {
-      const tag = tags.find((t) => t.id === value.tagId)
-      return tag?.name || 'Tag'
+      const tag = tags.find((item) => item.id === value.tagId)
+      return tag?.name || t('tagFallback')
     }
     if (value?.type === 'commit') {
-      return `Commit ${value.commitId?.slice(0, 8)}`
+      return t('commitWithId', { id: value.commitId?.slice(0, 8) ?? '' })
     }
-    return 'Main'
+    return t('main')
   }
 
   // Get icon for branch type
@@ -264,7 +269,7 @@ export function VersionContextSelector({
       const branch = branches.find((b) => b.id === id)
       onChange({ type: 'branch', branchId: id, branchName: branch?.name })
     } else if (type === 'tag' && id) {
-      const tag = tags.find((t) => t.id === id)
+      const tag = tags.find((item) => item.id === id)
       onChange({ type: 'tag', tagId: id, tagName: tag?.name })
     }
   }
@@ -279,7 +284,9 @@ export function VersionContextSelector({
     }
     return (
       <div className={`flex items-center gap-2 ${className || ''}`}>
-        {showLabel && <span className="text-sm text-fg-muted">Version:</span>}
+        {showLabel && (
+          <span className="text-sm text-fg-muted">{tc('versionLabel')}</span>
+        )}
         <div className="h-9 w-48 animate-pulse bg-surface-strong rounded-md" />
       </div>
     )
@@ -305,14 +312,14 @@ export function VersionContextSelector({
           {mainBranch && (
             <>
               <DropdownMenuLabel className="text-xs text-fg-muted">
-                Main Branch
+                {tc('mainBranch')}
               </DropdownMenuLabel>
               <DropdownMenuItem
                 onClick={() => handleBreadcrumbSelect('main')}
                 className="cursor-pointer"
               >
                 <Check className="h-4 w-4 text-success-fg mr-2" />
-                <span>Main</span>
+                <span>{t('main')}</span>
               </DropdownMenuItem>
             </>
           )}
@@ -322,7 +329,7 @@ export function VersionContextSelector({
             <>
               <DropdownMenuSeparator />
               <DropdownMenuLabel className="text-xs text-fg-muted">
-                Change Orders
+                {tc('changeOrders')}
               </DropdownMenuLabel>
               {changeOrderBranches.map((branch) => (
                 <DropdownMenuItem
@@ -334,7 +341,7 @@ export function VersionContextSelector({
                   <span>{branch.name}</span>
                   {branch.isLocked && (
                     <Badge variant="outline" className="text-xs ml-2">
-                      Locked
+                      {tc('locked')}
                     </Badge>
                   )}
                 </DropdownMenuItem>
@@ -347,7 +354,7 @@ export function VersionContextSelector({
             <>
               <DropdownMenuSeparator />
               <DropdownMenuLabel className="text-xs text-fg-muted">
-                Workspaces
+                {tc('workspaces')}
               </DropdownMenuLabel>
               {workspaceBranches.map((branch) => (
                 <DropdownMenuItem
@@ -367,7 +374,7 @@ export function VersionContextSelector({
             <>
               <DropdownMenuSeparator />
               <DropdownMenuLabel className="text-xs text-fg-muted">
-                Release Branches
+                {tc('releaseBranches')}
               </DropdownMenuLabel>
               {releaseBranches.map((branch) => (
                 <DropdownMenuItem
@@ -387,7 +394,7 @@ export function VersionContextSelector({
             <>
               <DropdownMenuSeparator />
               <DropdownMenuLabel className="text-xs text-fg-muted">
-                Baselines / Tags
+                {tc('baselinesTags')}
               </DropdownMenuLabel>
               {tags.map((tag) => (
                 <DropdownMenuItem
@@ -409,13 +416,15 @@ export function VersionContextSelector({
   // Default variant - form-style select
   return (
     <div className={`flex items-center gap-2 ${className || ''}`}>
-      {showLabel && <span className="text-sm text-fg-muted">Version:</span>}
+      {showLabel && (
+        <span className="text-sm text-fg-muted">{tc('versionLabel')}</span>
+      )}
       <Select
         value={selectValue}
         onValueChange={handleChange}
         disabled={disabled}
       >
-        <SelectTrigger aria-label="Version" className="w-56">
+        <SelectTrigger aria-label={tc('version')} className="w-56">
           <div className="flex items-center gap-2">
             <GitBranch className="h-4 w-4 text-fg-muted" />
             <SelectValue>{getDisplayLabel()}</SelectValue>
@@ -426,13 +435,13 @@ export function VersionContextSelector({
           <SelectGroup>
             <SelectLabel className="flex items-center gap-2">
               <Check className="h-3 w-3" />
-              Main Branch
+              {tc('mainBranch')}
             </SelectLabel>
             {mainBranch && (
               <SelectItem value="main">
                 <div className="flex items-center gap-2">
                   <Check className="h-4 w-4 text-success-fg" />
-                  <span>Main</span>
+                  <span>{t('main')}</span>
                 </div>
               </SelectItem>
             )}
@@ -443,7 +452,7 @@ export function VersionContextSelector({
             <SelectGroup>
               <SelectLabel className="flex items-center gap-2">
                 <GitBranch className="h-3 w-3" />
-                Change Orders
+                {tc('changeOrders')}
               </SelectLabel>
               {changeOrderBranches.map((branch) => (
                 <SelectItem key={branch.id} value={`branch:${branch.id}`}>
@@ -452,7 +461,7 @@ export function VersionContextSelector({
                     <span>{branch.name}</span>
                     {branch.isLocked && (
                       <Badge variant="outline" className="text-xs ml-2">
-                        Locked
+                        {tc('locked')}
                       </Badge>
                     )}
                   </div>
@@ -466,7 +475,7 @@ export function VersionContextSelector({
             <SelectGroup>
               <SelectLabel className="flex items-center gap-2">
                 <Clock className="h-3 w-3" />
-                Workspaces
+                {tc('workspaces')}
               </SelectLabel>
               {workspaceBranches.map((branch) => (
                 <SelectItem key={branch.id} value={`branch:${branch.id}`}>
@@ -484,7 +493,7 @@ export function VersionContextSelector({
             <SelectGroup>
               <SelectLabel className="flex items-center gap-2">
                 <GitBranch className="h-3 w-3" />
-                Release Branches
+                {tc('releaseBranches')}
               </SelectLabel>
               {releaseBranches.map((branch) => (
                 <SelectItem key={branch.id} value={`branch:${branch.id}`}>
@@ -502,7 +511,7 @@ export function VersionContextSelector({
             <SelectGroup>
               <SelectLabel className="flex items-center gap-2">
                 <Tag className="h-3 w-3" />
-                Baselines / Tags
+                {tc('baselinesTags')}
               </SelectLabel>
               {tags.map((tag) => (
                 <SelectItem key={tag.id} value={`tag:${tag.id}`}>

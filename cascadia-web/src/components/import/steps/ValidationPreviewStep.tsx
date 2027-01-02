@@ -9,12 +9,14 @@ import {
   GitBranch,
   XCircle,
 } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import {
   getBomSummary,
   getImportConfig,
   getValidationSummary,
   validateBomStructure,
 } from '@cascadia/commons/import'
+import { validationPreviewStep_i18n_namespace } from './ValidationPreviewStep.i18n'
 import type {
   BomDetectionResult,
   BomRelationship,
@@ -23,6 +25,7 @@ import type {
 } from '@cascadia/commons/import'
 import { Badge, Button } from '@/components/ui'
 import { cn } from '@/utils'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   Table,
   TableBody,
@@ -53,6 +56,8 @@ export function ValidationPreviewStep({
   bomFormat,
   bomRelationships,
 }: ValidationPreviewStepProps) {
+  const { t } = useTranslation(validationPreviewStep_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const config = getImportConfig(itemType)
   const [filter, setFilter] = useState<FilterType>('all')
 
@@ -123,19 +128,15 @@ export function ValidationPreviewStep({
   return (
     <div className="space-y-6">
       <div className="text-center mb-6">
-        <h3 className="text-lg font-semibold text-fg">
-          Review validation results
-        </h3>
-        <p className="text-sm text-fg-secondary mt-1">
-          Fix any errors before importing, or proceed with valid rows only
-        </p>
+        <h3 className="text-lg font-semibold text-fg">{t('heading')}</h3>
+        <p className="text-sm text-fg-secondary mt-1">{t('subheading')}</p>
       </div>
 
       {/* Summary Cards */}
       <div className="grid grid-cols-3 gap-4">
         <div className="p-4 rounded-lg bg-surface-muted">
           <div className="text-3xl font-bold text-fg">{summary.totalRows}</div>
-          <div className="text-sm text-fg-secondary">Total Rows</div>
+          <div className="text-sm text-fg-secondary">{t('totalRows')}</div>
         </div>
         <div className="p-4 rounded-lg bg-success-soft">
           <div className="flex items-center gap-2">
@@ -144,7 +145,7 @@ export function ValidationPreviewStep({
               {summary.validRows}
             </span>
           </div>
-          <div className="text-sm text-success-fg">Valid</div>
+          <div className="text-sm text-success-fg">{t('valid')}</div>
         </div>
         <div className="p-4 rounded-lg bg-danger-soft">
           <div className="flex items-center gap-2">
@@ -153,7 +154,7 @@ export function ValidationPreviewStep({
               {summary.invalidRows}
             </span>
           </div>
-          <div className="text-sm text-danger-fg">Invalid</div>
+          <div className="text-sm text-danger-fg">{t('invalid')}</div>
         </div>
       </div>
 
@@ -164,23 +165,24 @@ export function ValidationPreviewStep({
             <GitBranch className="h-5 w-5 text-accent-fg mt-0.5" />
             <div>
               <p className="font-medium text-accent-fg">
-                BOM Structure Detected
+                {t('bomStructureDetected')}
               </p>
               <p className="text-sm text-accent-fg mt-1">
-                Format:{' '}
+                {t('format')}{' '}
                 {bomFormat.format === 'level-based'
-                  ? 'Level-based (indented)'
-                  : 'Parent-child references'}
+                  ? t('formatLevelBased')
+                  : t('formatParentChild')}
               </p>
               {bomSummary && (
                 <p className="text-sm text-accent-fg">
-                  {bomSummary.totalRelationships} parent-child relationship
-                  {bomSummary.totalRelationships !== 1 ? 's' : ''} will be
-                  created
+                  {t('bomRelationshipsCreated', {
+                    count: bomSummary.totalRelationships,
+                  })}
                   {bomSummary.externalParentCount > 0 && (
                     <span className="ml-1">
-                      ({bomSummary.externalParentCount} with existing parent
-                      {bomSummary.externalParentCount !== 1 ? 's' : ''})
+                      {t('bomWithExistingParents', {
+                        count: bomSummary.externalParentCount,
+                      })}
                     </span>
                   )}
                 </p>
@@ -196,7 +198,9 @@ export function ValidationPreviewStep({
           <div className="flex items-start gap-3">
             <XCircle className="h-5 w-5 text-danger-fg mt-0.5" />
             <div>
-              <p className="font-medium text-danger-fg">BOM Structure Errors</p>
+              <p className="font-medium text-danger-fg">
+                {t('bomStructureErrors')}
+              </p>
               <ul className="list-disc list-inside mt-2 text-sm text-danger-fg">
                 {bomValidation.errors.map((error, i) => (
                   <li key={i}>
@@ -216,7 +220,7 @@ export function ValidationPreviewStep({
           <div className="flex items-start gap-3">
             <AlertTriangle className="h-5 w-5 text-warning-fg mt-0.5" />
             <div>
-              <p className="font-medium text-warning-fg">BOM Warnings</p>
+              <p className="font-medium text-warning-fg">{t('bomWarnings')}</p>
               <ul className="list-disc list-inside mt-2 text-sm text-warning-fg">
                 {bomValidation.warnings.map((warning, i) => (
                   <li key={i}>{warning.message}</li>
@@ -234,19 +238,16 @@ export function ValidationPreviewStep({
             <AlertTriangle className="h-5 w-5 text-warning-fg mt-0.5" />
             <div>
               <p className="font-medium text-warning-fg">
-                {summary.invalidRows} row{summary.invalidRows > 1 ? 's' : ''}{' '}
-                have errors
+                {t('rowsHaveErrors', { count: summary.invalidRows })}
               </p>
               <div className="mt-2 text-sm text-warning-fg">
-                <p>Common issues:</p>
+                <p>{t('commonIssues')}</p>
                 <ul className="list-disc list-inside mt-1">
                   {Object.entries(summary.errorsByField)
                     .sort((a, b) => b[1] - a[1])
                     .slice(0, 3)
                     .map(([field, count]) => (
-                      <li key={field}>
-                        {field}: {count} error{count > 1 ? 's' : ''}
-                      </li>
+                      <li key={field}>{t('fieldErrors', { field, count })}</li>
                     ))}
                 </ul>
               </div>
@@ -258,28 +259,28 @@ export function ValidationPreviewStep({
       {/* Filter Buttons */}
       <div className="flex items-center gap-2">
         <Filter className="h-4 w-4 text-fg-subtle" />
-        <span className="text-sm text-fg-secondary mr-2">Show:</span>
+        <span className="text-sm text-fg-secondary mr-2">{t('show')}</span>
         <div className="flex gap-1">
           <Button
             variant={filter === 'all' ? 'default' : 'outline'}
             size="sm"
             onClick={() => setFilter('all')}
           >
-            All ({summary.totalRows})
+            {t('allFilter', { count: summary.totalRows })}
           </Button>
           <Button
             variant={filter === 'valid' ? 'default' : 'outline'}
             size="sm"
             onClick={() => setFilter('valid')}
           >
-            Valid ({summary.validRows})
+            {t('validFilter', { count: summary.validRows })}
           </Button>
           <Button
             variant={filter === 'invalid' ? 'default' : 'outline'}
             size="sm"
             onClick={() => setFilter('invalid')}
           >
-            Invalid ({summary.invalidRows})
+            {t('invalidFilter', { count: summary.invalidRows })}
           </Button>
         </div>
       </div>
@@ -290,12 +291,12 @@ export function ValidationPreviewStep({
           <Table scrollContainer={false}>
             <TableHeader className="sticky top-0">
               <TableRow>
-                <TableHead className="w-16">Row</TableHead>
-                <TableHead className="w-20">Status</TableHead>
+                <TableHead className="w-16">{tc('row')}</TableHead>
+                <TableHead className="w-20">{tc('status')}</TableHead>
                 {displayColumns.map((col) => (
                   <TableHead key={col}>{col}</TableHead>
                 ))}
-                <TableHead>Issues</TableHead>
+                <TableHead>{t('issues')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -314,12 +315,12 @@ export function ValidationPreviewStep({
                     {row.isValid ? (
                       <Badge variant="success">
                         <CheckCircle2 className="h-3 w-3 mr-1" />
-                        Valid
+                        {t('valid')}
                       </Badge>
                     ) : (
                       <Badge variant="destructive">
                         <XCircle className="h-3 w-3 mr-1" />
-                        Error
+                        {t('errorBadge')}
                       </Badge>
                     )}
                   </TableCell>
@@ -357,18 +358,27 @@ export function ValidationPreviewStep({
       {/* Pagination info */}
       <div className="text-sm text-fg-muted text-center">
         {shownRows.length < filteredRows.length
-          ? `Showing the first ${shownRows.length.toLocaleString()} of ${filteredRows.length.toLocaleString()} rows. Every row is checked; filter by status to see the rows that need fixing.`
-          : `Showing ${filteredRows.length.toLocaleString()} of ${summary.totalRows.toLocaleString()} rows`}
+          ? t('showingFirst', {
+              shown: shownRows.length.toLocaleString(),
+              total: filteredRows.length.toLocaleString(),
+            })
+          : t('showingRows', {
+              shown: filteredRows.length.toLocaleString(),
+              total: summary.totalRows.toLocaleString(),
+            })}
       </div>
 
       {/* Info about what will be imported */}
       {summary.invalidRows > 0 && summary.validRows > 0 && (
         <div className="text-sm text-fg-muted text-center">
-          Will import {summary.validRows} valid{' '}
-          {summary.validRows !== 1
-            ? config.pluralLabel.toLowerCase()
-            : config.singularLabel.toLowerCase()}
-          , skip {summary.invalidRows} invalid
+          {t('willImport', {
+            valid: summary.validRows,
+            invalid: summary.invalidRows,
+            itemType:
+              summary.validRows !== 1
+                ? config.pluralLabel.toLowerCase()
+                : config.singularLabel.toLowerCase(),
+          })}
         </div>
       )}
     </div>

@@ -2,9 +2,11 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle, Info } from 'lucide-react'
 import { MakesEditor } from './MakesEditor'
+import { partVariantsTab_i18n_namespace } from './PartVariantsTab.i18n'
 import { OptionModelEditor } from './OptionModelEditor'
 import { PartConfigurator } from './PartConfigurator'
 import type { Design } from '@cascadia/commons/types/design'
@@ -47,6 +49,7 @@ export function PartVariantsTab({
   branchId?: string
   isEditing: boolean
 }) {
+  const { t } = useTranslation(partVariantsTab_i18n_namespace)
   const { alert } = useAlertDialog()
   const partId = part.id!
 
@@ -110,7 +113,7 @@ export function PartVariantsTab({
     onSuccess: () => setDirty(false),
     onError: (error: Error) =>
       alert({
-        title: 'Failed to save variant data',
+        title: t('saveFailed'),
         description: error.message,
         variant: 'destructive',
       }),
@@ -126,11 +129,9 @@ export function PartVariantsTab({
           <CardHeader>
             <div className="flex items-start justify-between gap-4">
               <div>
-                <CardTitle>Product family</CardTitle>
+                <CardTitle>{t('productFamily')}</CardTitle>
                 <CardDescription>
-                  Groups independently revisioned Part variants. For example,
-                  family P3001 contains variants V1, V2 and V3; this Part keeps
-                  its own item number, files and lifecycle.
+                  {t('productFamilyDescription')}
                 </CardDescription>
               </div>
               {isEditing && (
@@ -140,14 +141,14 @@ export function PartVariantsTab({
                   disabled={!dirty || save.isPending}
                   onClick={() => save.mutate()}
                 >
-                  {save.isPending ? 'Saving…' : 'Save variant data'}
+                  {save.isPending ? t('saving') : t('saveVariantData')}
                 </Button>
               )}
             </div>
           </CardHeader>
           <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="text-xs text-fg-muted">Family code</label>
+              <label className="text-xs text-fg-muted">{t('familyCode')}</label>
               <Input
                 className="mt-1 flex h-9 w-full rounded-md border border-border-strong bg-transparent px-3 py-1 text-sm font-mono shadow-sm"
                 placeholder="P3001"
@@ -160,7 +161,9 @@ export function PartVariantsTab({
               />
             </div>
             <div>
-              <label className="text-xs text-fg-muted">Variant code</label>
+              <label className="text-xs text-fg-muted">
+                {t('variantCode')}
+              </label>
               <Input
                 className="mt-1 flex h-9 w-full rounded-md border border-border-strong bg-transparent px-3 py-1 text-sm font-mono shadow-sm"
                 placeholder="V1"
@@ -177,11 +180,8 @@ export function PartVariantsTab({
 
         <Card>
           <CardHeader>
-            <CardTitle>Configure</CardTitle>
-            <CardDescription>
-              Pick a value per family to see the BOM a configuration resolves
-              to, then save the selections as a make.
-            </CardDescription>
+            <CardTitle>{t('configure')}</CardTitle>
+            <CardDescription>{t('configureDescription')}</CardDescription>
           </CardHeader>
           <CardContent>
             <PartConfigurator
@@ -223,11 +223,8 @@ export function PartVariantsTab({
           <CardHeader>
             <div className="flex items-start justify-between gap-4">
               <div>
-                <CardTitle>Option model</CardTitle>
-                <CardDescription>
-                  The families a configuration selects from, and the constraints
-                  between them. BOM lines reference these.
-                </CardDescription>
+                <CardTitle>{t('optionModel')}</CardTitle>
+                <CardDescription>{t('optionModelDescription')}</CardDescription>
               </div>
               {isEditing && (
                 <Button
@@ -236,7 +233,7 @@ export function PartVariantsTab({
                   disabled={!dirty || save.isPending}
                   onClick={() => save.mutate()}
                 >
-                  {save.isPending ? 'Saving…' : 'Save variant data'}
+                  {save.isPending ? t('saving') : t('saveVariantData')}
                 </Button>
               )}
             </div>
@@ -255,12 +252,8 @@ export function PartVariantsTab({
 
         <Card>
           <CardHeader>
-            <CardTitle>Executions (MK)</CardTitle>
-            <CardDescription>
-              Named configurations of this exact Part revision. Executions do
-              not revise independently; the full designation is composed as item
-              number + revision + MK code.
-            </CardDescription>
+            <CardTitle>{t('executionsTitle')}</CardTitle>
+            <CardDescription>{t('executionsDescription')}</CardDescription>
           </CardHeader>
           <CardContent>
             <MakesEditor
@@ -283,7 +276,7 @@ export function PartVariantsTab({
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              Checks
+              {t('checks')}
               {lint.data && (
                 <Badge
                   variant={
@@ -295,22 +288,30 @@ export function PartVariantsTab({
                   }
                 >
                   {errors.length > 0
-                    ? `${errors.length} error${errors.length === 1 ? '' : 's'}`
+                    ? t(
+                        errors.length === 1
+                          ? 'errorCount_one'
+                          : 'errorCount_other',
+                        { count: errors.length },
+                      )
                     : warnings.length > 0
-                      ? `${warnings.length} warning${warnings.length === 1 ? '' : 's'}`
-                      : 'clean'}
+                      ? t(
+                          warnings.length === 1
+                            ? 'warningCount_one'
+                            : 'warningCount_other',
+                          { count: warnings.length },
+                        )
+                      : t('clean')}
                 </Badge>
               )}
             </CardTitle>
-            <CardDescription>
-              Whether the model, the makes and the BOM lines agree.
-            </CardDescription>
+            <CardDescription>{t('checksDescription')}</CardDescription>
           </CardHeader>
           <CardContent>
             {lint.isPending ? (
-              <p className="text-sm text-fg-muted">Checking…</p>
+              <p className="text-sm text-fg-muted">{t('checking')}</p>
             ) : (lint.data ?? []).length === 0 ? (
-              <p className="text-sm text-fg-muted">Nothing to report.</p>
+              <p className="text-sm text-fg-muted">{t('nothingToReport')}</p>
             ) : (
               <ul className="space-y-2">
                 {(lint.data ?? []).map((finding, i) => (

@@ -4,8 +4,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle, ChevronRight, Loader2 } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { formatRevision } from '@cascadia/commons/types/lifecycle'
 import { leftOutDesignsNote } from './added-items-answer'
+import { parentPropagationDialog_i18n_namespace } from './ParentPropagationDialog.i18n'
 import type { AddedItemsAnswer } from './added-items-answer'
 import type { BOMTreeNode } from './ChangeOrderTreeTable'
 import { changeActionOptionsQuery } from '@/query'
@@ -23,6 +25,7 @@ import {
   Textarea,
 } from '@/components/ui'
 import { apiFetch } from '@/api/client'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { useAlertDialog } from '@/hooks/useAlertDialog'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
 
@@ -54,6 +57,8 @@ export function ParentPropagationDialog({
   targetItem,
   onSuccess,
 }: ParentPropagationDialogProps) {
+  const { t } = useTranslation(parentPropagationDialog_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { alert } = useAlertDialog()
   const { handleError, showWarning } = useErrorHandler()
   const [loading, setLoading] = useState(true)
@@ -81,7 +86,7 @@ export function ParentPropagationDialog({
 
       setAncestors(response.data.ancestors)
     } catch (error) {
-      handleError(error, { title: 'Failed to load parent items' })
+      handleError(error, { title: t('failedLoadParents') })
     } finally {
       setLoading(false)
     }
@@ -115,7 +120,10 @@ export function ParentPropagationDialog({
     const target = option.actions.find((a) => a.action === action)
     if (!target?.targetState) return option.actions[0]?.label ?? null
     return target.targetRevision
-      ? `Rev ${target.targetRevision} (${target.targetState})`
+      ? tc('revisionWithState', {
+          revision: target.targetRevision,
+          state: target.targetState,
+        })
       : target.targetState
   }
 
@@ -179,16 +187,15 @@ export function ParentPropagationDialog({
           itemsToAdd.push({
             affectedItemId: ancestor.itemId,
             changeAction: action,
-            changeDescription: `Parent of ${targetItem.itemNumber}`,
+            changeDescription: t('parentOf', {
+              itemNumber: targetItem.itemNumber,
+            }),
           })
         }
       }
 
       if (itemsToAdd.length === 0) {
-        showWarning(
-          'Nothing to add',
-          'None of the selected items are in a state this change order can act on.',
-        )
+        showWarning(t('nothingToAdd'), t('nothingToAddDescription'))
         return
       }
 
@@ -203,13 +210,13 @@ export function ParentPropagationDialog({
       )
 
       alert({
-        title: 'Items Added',
-        description: `${itemsToAdd.length} item(s) have been added to the change order.${leftOutDesignsNote(answer)}`,
+        title: t('itemsAdded'),
+        description: `${t('addedDescription', { count: itemsToAdd.length })}${leftOutDesignsNote(answer)}`,
       })
 
       onSuccess()
     } catch (error) {
-      handleError(error, { title: 'Failed to add items to the change order' })
+      handleError(error, { title: t('failedAddItemsChangeOrder') })
     } finally {
       setSubmitting(false)
     }
@@ -234,10 +241,9 @@ export function ParentPropagationDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Add Item with Parent Chain</DialogTitle>
+          <DialogTitle>{t('title')}</DialogTitle>
           <DialogDescription>
-            {targetItem.itemNumber} has parent assemblies. Select which parents
-            to include in this ECO.
+            {t('description', { itemNumber: targetItem.itemNumber })}
           </DialogDescription>
         </DialogHeader>
 
@@ -250,7 +256,7 @@ export function ParentPropagationDialog({
             {/* Target item */}
             <div className="bg-accent-soft p-3 rounded-lg border border-accent">
               <div className="flex items-center gap-2">
-                <Badge variant="default">Target</Badge>
+                <Badge variant="default">{tc('target')}</Badge>
                 <span className="font-semibold text-fg">
                   {targetItem.itemNumber}
                 </span>
@@ -259,8 +265,11 @@ export function ParentPropagationDialog({
                 </span>
               </div>
               <div className="text-sm text-fg-secondary mt-1">
-                Rev {formatRevision(targetItem.revision)} ({targetItem.state}) →{' '}
-                {describeTarget(targetItem.itemId) ?? 'no action available'}
+                {tc('revisionWithState', {
+                  revision: formatRevision(targetItem.revision),
+                  state: targetItem.state,
+                })}{' '}
+                → {describeTarget(targetItem.itemId) ?? t('noActionAvailable')}
               </div>
             </div>
 
@@ -269,7 +278,7 @@ export function ParentPropagationDialog({
               <div className="space-y-2">
                 <div className="flex items-center gap-2 text-sm font-medium text-warning-fg">
                   <AlertTriangle className="h-4 w-4" />
-                  Parents that will take a new revision
+                  {t('parentsNewRevision')}
                 </div>
                 {revisableAncestors.map((ancestor) => (
                   <div
@@ -292,12 +301,15 @@ export function ParentPropagationDialog({
                         </span>
                       </div>
                       <div className="text-xs text-fg-secondary ml-5">
-                        Rev {formatRevision(ancestor.revision)} (
-                        {ancestor.state}) → {describeTarget(ancestor.itemId)}
+                        {tc('revisionWithState', {
+                          revision: formatRevision(ancestor.revision),
+                          state: ancestor.state,
+                        })}{' '}
+                        → {describeTarget(ancestor.itemId)}
                       </div>
                     </div>
                     <Badge variant="warning" className="text-xs">
-                      Level {ancestor.depth}
+                      {t('levelValue', { level: ancestor.depth })}
                     </Badge>
                   </div>
                 ))}
@@ -308,7 +320,7 @@ export function ParentPropagationDialog({
             {otherAncestors.length > 0 && (
               <div className="space-y-2">
                 <div className="text-sm font-medium text-fg-muted">
-                  Other parents (no new revision)
+                  {t('otherParents')}
                 </div>
                 {otherAncestors.map((ancestor) => (
                   <div
@@ -331,13 +343,16 @@ export function ParentPropagationDialog({
                         </span>
                       </div>
                       <div className="text-xs text-fg-secondary ml-5">
-                        Rev {formatRevision(ancestor.revision)} (
-                        {ancestor.state}) —{' '}
-                        {describeTarget(ancestor.itemId) ?? 'no change needed'}
+                        {tc('revisionWithState', {
+                          revision: formatRevision(ancestor.revision),
+                          state: ancestor.state,
+                        })}{' '}
+                        —{' '}
+                        {describeTarget(ancestor.itemId) ?? t('noChangeNeeded')}
                       </div>
                     </div>
                     <Badge variant="secondary" className="text-xs">
-                      Level {ancestor.depth}
+                      {t('levelValue', { level: ancestor.depth })}
                     </Badge>
                   </div>
                 ))}
@@ -346,10 +361,10 @@ export function ParentPropagationDialog({
 
             {/* Description */}
             <div className="space-y-2">
-              <Label htmlFor="description">Description (optional)</Label>
+              <Label htmlFor="description">{tc('descriptionOptional')}</Label>
               <Textarea
                 id="description"
-                placeholder="Describe the change..."
+                placeholder={t('describeChangePlaceholder')}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 rows={2}
@@ -360,12 +375,11 @@ export function ParentPropagationDialog({
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
+            {tc('cancel')}
           </Button>
           <Button onClick={handleSubmit} disabled={loading || submitting}>
             {submitting && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-            Add {1 + selectedAncestorIds.size} Item
-            {1 + selectedAncestorIds.size !== 1 ? 's' : ''} to ECO
+            {t('addButton', { count: 1 + selectedAncestorIds.size })}
           </Button>
         </DialogFooter>
       </DialogContent>

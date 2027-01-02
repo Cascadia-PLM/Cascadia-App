@@ -2,8 +2,11 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { ArrowUpDown, Eye, EyeOff, Loader2, X } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { cadComparePanel_i18n_namespace } from './CADComparePanel.i18n'
 import type { CADCompareSlot } from './CADViewer'
 import type { ModelVersionEntry, ModelVersionFile } from '@/query'
+import { i18n } from '@/i18n'
 import {
   Button,
   Popover,
@@ -66,20 +69,22 @@ export const COMPARE_COLOR_CHOICES = [
 
 /** Human label for a version entry in the comparison picker. */
 export function modelVersionLabel(entry: ModelVersionEntry): string {
+  const t = i18n.getFixedT(null, cadComparePanel_i18n_namespace)
   if (entry.kind === 'branch') {
-    const branchName = (entry.branch?.name ?? 'branch').replace(
+    const branchName = (entry.branch?.name ?? t('branch')).replace(
       /^(eco|workspace|release)\//,
       '',
     )
     const name = entry.branch?.changeOrderNumber ?? branchName
     const qualifier =
-      entry.branch?.branchType === 'workspace' ? 'workspace' : 'in work'
+      entry.branch?.branchType === 'workspace'
+        ? t('workspace')
+        : t('inWorkQualifier')
     return `${name} (${qualifier})`
   }
-  const revision = `Rev ${entry.revision}`
   return entry.kind === 'current'
-    ? `${revision} — current`
-    : `${revision} — ${entry.state}`
+    ? t('current', { revision: entry.revision })
+    : t('revState', { revision: entry.revision, state: entry.state })
 }
 
 /** Human label for one viewable model within a version. */
@@ -108,6 +113,7 @@ function ColorPicker({
   label: string
   onChange: (color: string) => void
 }) {
+  const { t } = useTranslation(cadComparePanel_i18n_namespace)
   return (
     <Popover>
       <PopoverTrigger asChild>
@@ -138,7 +144,7 @@ function ColorPicker({
           ))}
         </div>
         <label className="mt-2 flex items-center gap-2 text-xs text-fg-secondary">
-          Custom
+          {t('custom')}
           <input
             type="color"
             value={color}
@@ -163,6 +169,7 @@ function CompareSlot({
   versions: Array<ModelVersionEntry>
   onChange: (next: CompareSlotSelection) => void
 }) {
+  const { t } = useTranslation(cadComparePanel_i18n_namespace)
   const { entry, file } = resolveSlot(versions, selection)
   const branchEntries = versions.filter((v) => v.kind === 'branch')
   const revisionEntries = versions.filter((v) => v.kind !== 'branch')
@@ -186,7 +193,7 @@ function CompareSlot({
       className="text-xs"
     >
       {modelVersionLabel(v)}
-      {v.files.length === 0 ? ' — no 3D model' : ''}
+      {v.files.length === 0 ? t('no3dModel') : ''}
     </SelectItem>
   )
 
@@ -198,11 +205,11 @@ function CompareSlot({
       <div className="flex items-center gap-2">
         <ColorPicker
           color={selection.color}
-          label={`Color for side ${slot}`}
+          label={t('colorForSide', { side: slot })}
           onChange={(color) => onChange({ ...selection, color })}
         />
         <span className="flex-1 text-xs font-semibold text-fg-secondary">
-          Side {slot}
+          {t('side', { side: slot })}
         </span>
         <Button
           variant="ghost"
@@ -212,7 +219,11 @@ function CompareSlot({
           onClick={() =>
             onChange({ ...selection, visible: !selection.visible })
           }
-          title={selection.visible ? `Hide side ${slot}` : `Show side ${slot}`}
+          title={
+            selection.visible
+              ? t('hideSide', { side: slot })
+              : t('showSide', { side: slot })
+          }
         >
           {selection.visible ? (
             <Eye className="h-3.5 w-3.5" />
@@ -224,22 +235,22 @@ function CompareSlot({
 
       <Select value={selection.versionKey ?? ''} onValueChange={selectVersion}>
         <SelectTrigger
-          aria-label="Version"
+          aria-label={t('version')}
           className="w-full h-8 text-xs"
           data-testid={`cad-compare-version-${slot}`}
         >
-          <SelectValue placeholder="Pick a version…" />
+          <SelectValue placeholder={t('pickVersion')} />
         </SelectTrigger>
         <SelectContent>
           {branchEntries.length > 0 && (
             <SelectGroup>
-              <SelectLabel>In work</SelectLabel>
+              <SelectLabel>{t('inWork')}</SelectLabel>
               {branchEntries.map(renderVersion)}
             </SelectGroup>
           )}
           {revisionEntries.length > 0 && (
             <SelectGroup>
-              <SelectLabel>Revisions</SelectLabel>
+              <SelectLabel>{t('revisions')}</SelectLabel>
               {revisionEntries.map(renderVersion)}
             </SelectGroup>
           )}
@@ -252,20 +263,18 @@ function CompareSlot({
         onValueChange={(fileId) => onChange({ ...selection, fileId })}
       >
         <SelectTrigger
-          aria-label="File"
+          aria-label={t('file')}
           className="w-full h-8 text-xs"
           data-testid={`cad-compare-file-${slot}`}
         >
           <SelectValue
-            placeholder={
-              entry ? 'This version has no 3D model' : 'Pick a version first'
-            }
+            placeholder={entry ? t('noModel') : t('pickVersionFirst')}
           />
         </SelectTrigger>
         <SelectContent>
           {directFiles.length > 0 && (
             <SelectGroup>
-              <SelectLabel>On this part</SelectLabel>
+              <SelectLabel>{t('onThisPart')}</SelectLabel>
               {directFiles.map((f) => (
                 <SelectItem key={f.id} value={f.id} className="text-xs">
                   {f.fileName}
@@ -275,7 +284,7 @@ function CompareSlot({
           )}
           {docFiles.length > 0 && (
             <SelectGroup>
-              <SelectLabel>On linked CAD documents</SelectLabel>
+              <SelectLabel>{t('onLinkedDocs')}</SelectLabel>
               {docFiles.map((f) => (
                 <SelectItem key={f.id} value={f.id} className="text-xs">
                   {modelFileLabel(f)}
@@ -287,7 +296,9 @@ function CompareSlot({
       </Select>
 
       <div className="flex items-center gap-2">
-        <span className="text-[11px] text-fg-muted shrink-0">Opacity</span>
+        <span className="text-[11px] text-fg-muted shrink-0">
+          {t('opacity')}
+        </span>
         <input
           type="range"
           min={10}
@@ -299,7 +310,7 @@ function CompareSlot({
           }
           disabled={!selection.visible || file === null}
           className="flex-1 h-1.5 cursor-pointer accent-accent disabled:opacity-40"
-          aria-label={`Side ${slot} opacity`}
+          aria-label={t('sideOpacity', { side: slot })}
         />
         <span className="w-8 text-right text-[11px] tabular-nums text-fg-muted">
           {Math.round(selection.opacity * 100)}%
@@ -328,17 +339,16 @@ export function CADComparePanel({
   onSwap,
   onClose,
 }: CADComparePanelProps) {
+  const { t } = useTranslation(cadComparePanel_i18n_namespace)
   const withModels = versions.filter((v) => v.files.length > 0)
   const sameFile =
-    a.fileId !== null && a.fileId === b.fileId
-      ? 'Both sides show the same file — pick a different version or model on one side.'
-      : null
+    a.fileId !== null && a.fileId === b.fileId ? t('sameFile') : null
 
   return (
     <div className="absolute bottom-4 right-4 z-20 w-80 bg-surface/90 backdrop-blur-sm rounded-lg shadow-lg border border-border p-3 space-y-3">
       <div className="flex items-center justify-between">
         <p className="text-xs font-semibold text-fg-secondary">
-          Compare versions
+          {t('compareVersions')}
         </p>
         <div className="flex items-center gap-1">
           <Button
@@ -346,7 +356,7 @@ export function CADComparePanel({
             size="icon"
             className="h-6 w-6"
             onClick={onSwap}
-            title="Swap sides A and B"
+            title={t('swapSides')}
           >
             <ArrowUpDown className="h-3.5 w-3.5" />
           </Button>
@@ -355,7 +365,7 @@ export function CADComparePanel({
             size="icon"
             className="h-6 w-6"
             onClick={onClose}
-            title="Close comparison"
+            title={t('closeComparison')}
           >
             <X className="h-3.5 w-3.5" />
           </Button>
@@ -365,12 +375,10 @@ export function CADComparePanel({
       {isLoading ? (
         <div className="flex items-center gap-2 py-1">
           <Loader2 className="h-3.5 w-3.5 animate-spin text-accent-fg" />
-          <p className="text-xs text-fg-secondary">Loading versions…</p>
+          <p className="text-xs text-fg-secondary">{t('loadingVersions')}</p>
         </div>
       ) : withModels.length === 0 ? (
-        <p className="text-xs text-fg-secondary">
-          No version of this part has a 3D model to compare.
-        </p>
+        <p className="text-xs text-fg-secondary">{t('noVersions')}</p>
       ) : (
         <>
           <CompareSlot
@@ -387,10 +395,7 @@ export function CADComparePanel({
             onChange={(next) => onChange('B', next)}
           />
           {withModels.length === 1 && (
-            <p className="text-xs text-fg-secondary">
-              Only one version of this part has a 3D model, so both sides can
-              only show it.
-            </p>
+            <p className="text-xs text-fg-secondary">{t('onlyOneVersion')}</p>
           )}
           {sameFile && <p className="text-xs text-warning-fg">{sameFile}</p>}
         </>

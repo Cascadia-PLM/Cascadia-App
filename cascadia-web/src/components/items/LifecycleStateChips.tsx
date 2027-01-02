@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
+import { useTranslation } from 'react-i18next'
 
 import { useQuery } from '@tanstack/react-query'
+import { lifecycleStateChips_i18n_namespace } from './LifecycleStateChips.i18n'
 import type { ColumnFiltersState } from '@tanstack/react-table'
 import type { ItemFilters } from '@/query'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { itemCountsQuery, lifecycleByItemTypeQuery } from '@/query'
 import { cn } from '@/utils'
 
@@ -73,6 +76,8 @@ export function LifecycleStateChips({
   selected = [],
   onSelectedChange,
 }: LifecycleStateChipsProps) {
+  const { t } = useTranslation(lifecycleStateChips_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { data: lifecycle } = useQuery(lifecycleByItemTypeQuery(itemType))
   const states = lifecycle?.states ?? []
   const stateIds = states.map((s) => s.id)
@@ -107,7 +112,7 @@ export function LifecycleStateChips({
     <div
       className="flex flex-wrap items-center gap-1.5"
       role="group"
-      aria-label="Filter by state"
+      aria-label={t('filterByState')}
     >
       <button
         type="button"
@@ -121,7 +126,7 @@ export function LifecycleStateChips({
             : cn(chipIdle, 'hover:bg-surface-muted'),
         )}
       >
-        All
+        {tc('all')}
       </button>
       {shown.map((state) => {
         const active = selected.includes(state.id)

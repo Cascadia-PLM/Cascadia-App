@@ -4,7 +4,10 @@
 import { Link } from '@tanstack/react-router'
 import { useEffect, useId, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Edit, Save, Trash2, X } from 'lucide-react'
+import { assert } from '@cascadia/commons/types/assert'
+import { issueDetail_i18n_namespace } from './IssueDetail.i18n'
 import type { Issue } from '@cascadia/commons/items/types/issue'
 import type { Design } from '@cascadia/commons/types/design'
 import { PageContainer } from '@/components/layout'
@@ -39,29 +42,35 @@ import {
 } from '@/components/ui'
 import { useAlertDialog } from '@/hooks/useAlertDialog'
 import { FreeTransitionControl } from '@/components/items/FreeTransitionControl'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
-const SEVERITY_OPTIONS = [
-  { value: 'Critical', label: 'Critical' },
-  { value: 'High', label: 'High' },
-  { value: 'Medium', label: 'Medium' },
-  { value: 'Low', label: 'Low' },
-]
+const LEVEL_KEYS = {
+  Critical: 'critical',
+  High: 'high',
+  Medium: 'medium',
+  Low: 'low',
+} as const
 
-const PRIORITY_OPTIONS = [
-  { value: 'Critical', label: 'Critical' },
-  { value: 'High', label: 'High' },
-  { value: 'Medium', label: 'Medium' },
-  { value: 'Low', label: 'Low' },
-]
+type LevelValue = keyof typeof LEVEL_KEYS
 
-const CATEGORY_OPTIONS = [
-  { value: 'Design', label: 'Design' },
-  { value: 'Manufacturing', label: 'Manufacturing' },
-  { value: 'Quality', label: 'Quality' },
-  { value: 'Customer', label: 'Customer' },
-  { value: 'Safety', label: 'Safety' },
-  { value: 'Other', label: 'Other' },
-]
+const LEVEL_VALUES = [
+  'Critical',
+  'High',
+  'Medium',
+  'Low',
+] as const satisfies ReadonlyArray<LevelValue>
+
+const CATEGORY_VALUES = [
+  'Design',
+  'Manufacturing',
+  'Quality',
+  'Customer',
+  'Safety',
+  'Other',
+] as const
+
+const levelKey = (value: string) =>
+  value in LEVEL_KEYS ? LEVEL_KEYS[value as LevelValue] : undefined
 
 const stateVariant = (state: string) => {
   const variants: Record<
@@ -170,7 +179,43 @@ export function IssueDetail({
   activeTab = 'details',
   onTabChange,
 }: IssueDetailProps) {
+  const { t } = useTranslation(issueDetail_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { confirm } = useAlertDialog()
+  const levelLabel = (value: string) => {
+    const key = levelKey(value)
+    return key ? tc(key) : value
+  }
+  const severityOptions = LEVEL_VALUES.map((value) => ({
+    value,
+    label: levelLabel(value),
+  }))
+  const priorityOptions = LEVEL_VALUES.map((value) => ({
+    value,
+    label: levelLabel(value),
+  }))
+  const categoryLabel = (category: string) => {
+    switch (category) {
+      case 'Design':
+        return t('categoryDesign')
+      case 'Manufacturing':
+        return tc('manufacturing')
+      case 'Quality':
+        return t('categoryQuality')
+      case 'Customer':
+        return t('categoryCustomer')
+      case 'Safety':
+        return t('categorySafety')
+      case 'Other':
+        return tc('other')
+      default:
+        return category
+    }
+  }
+  const categoryOptions = CATEGORY_VALUES.map((value) => ({
+    value,
+    label: categoryLabel(value),
+  }))
   const designsTitleId = useId()
 
   const isCreateMode = !initialIssue?.id
@@ -247,11 +292,14 @@ export function IssueDetail({
 
   const handleDelete = () => {
     if (!onDelete || !currentIssue.id) return
+    assert(currentIssue.itemNumber !== undefined, 'Issue has an item number')
     confirm({
-      title: 'Delete Issue',
-      description: `Are you sure you want to delete ${currentIssue.itemNumber}? This action cannot be undone.`,
-      actionLabel: 'Delete',
-      cancelLabel: 'Cancel',
+      title: t('deleteIssue'),
+      description: t('deleteDescription', {
+        itemNumber: currentIssue.itemNumber,
+      }),
+      actionLabel: tc('delete'),
+      cancelLabel: tc('cancel'),
       variant: 'destructive',
       onConfirm: onDelete,
     })
@@ -271,18 +319,18 @@ export function IssueDetail({
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex items-center gap-4">
           <Link to="/issues">
-            <Button aria-label="Back" variant="outline" size="icon">
+            <Button aria-label={tc('back')} variant="outline" size="icon">
               <ArrowLeft className="h-4 w-4" />
             </Button>
           </Link>
           <div>
             <h1 className="text-xl font-semibold text-fg">
-              {isCreateMode ? 'Create New Issue' : currentIssue.itemNumber}
+              {isCreateMode ? t('createNewIssue') : currentIssue.itemNumber}
             </h1>
             <p className="text-sm text-fg-muted mt-0.5">
               {isCreateMode
-                ? 'Enter the details for the new issue'
-                : currentIssue.name || 'Unnamed'}
+                ? t('createSubtitle')
+                : currentIssue.name || tc('unnamed')}
             </p>
           </div>
         </div>
@@ -296,27 +344,27 @@ export function IssueDetail({
                 disabled={isSubmitting}
               >
                 <X className="h-4 w-4 mr-2" />
-                Cancel
+                {tc('cancel')}
               </Button>
               <Button onClick={handleSave} disabled={isSubmitting}>
                 <Save className="h-4 w-4 mr-2" />
                 {isSubmitting
-                  ? 'Saving...'
+                  ? tc('saving')
                   : isCreateMode
-                    ? 'Create Issue'
-                    : 'Save Changes'}
+                    ? t('createIssue')
+                    : tc('saveChanges')}
               </Button>
             </>
           ) : (
             <>
               <Button variant="outline" onClick={handleEdit}>
                 <Edit className="h-4 w-4 mr-2" />
-                Edit
+                {tc('edit')}
               </Button>
               {onDelete && (
                 <Button variant="destructive" onClick={handleDelete}>
                   <Trash2 className="h-4 w-4 mr-2" />
-                  Delete
+                  {tc('delete')}
                 </Button>
               )}
             </>
@@ -343,7 +391,9 @@ export function IssueDetail({
               variant={severityVariant(currentIssue.severity)}
               className="text-sm"
             >
-              {currentIssue.severity} Severity
+              {t('severityBadge', {
+                severity: levelLabel(currentIssue.severity),
+              })}
             </Badge>
           )}
           {currentIssue.priority && (
@@ -351,12 +401,14 @@ export function IssueDetail({
               variant={priorityVariant(currentIssue.priority)}
               className="text-sm"
             >
-              {currentIssue.priority} Priority
+              {t('priorityBadge', {
+                priority: levelLabel(currentIssue.priority),
+              })}
             </Badge>
           )}
           {currentIssue.category && (
             <Badge variant="secondary" className="text-sm">
-              {currentIssue.category}
+              {categoryLabel(currentIssue.category)}
             </Badge>
           )}
         </div>
@@ -368,8 +420,8 @@ export function IssueDetail({
         className="w-full"
       >
         <TabsList className="grid w-full grid-cols-2">
-          <TabsTrigger value="details">Details</TabsTrigger>
-          <TabsTrigger value="history">History</TabsTrigger>
+          <TabsTrigger value="details">{tc('details')}</TabsTrigger>
+          <TabsTrigger value="history">{tc('history')}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="details" className="mt-6">
@@ -377,12 +429,12 @@ export function IssueDetail({
             <div className="lg:col-span-2 space-y-6">
               <Card>
                 <CardHeader>
-                  <CardTitle>Overview</CardTitle>
+                  <CardTitle>{tc('overview')}</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <FieldList className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <ViewEditText
-                      label="Issue Number"
+                      label={tc('issueNumber')}
                       value={
                         isEditing ? issue.itemNumber : currentIssue.itemNumber
                       }
@@ -392,18 +444,18 @@ export function IssueDetail({
                       required
                     />
                     <ViewEditText
-                      label="Title"
+                      label={tc('title')}
                       value={isEditing ? issue.name : currentIssue.name}
                       onChange={(v) => updateField('name', v)}
                       isEditing={isEditing}
-                      placeholder="Issue title"
+                      placeholder={t('titlePlaceholder')}
                       required
                     />
                     {/* State is never edited through the form — Free-
                         lifecycle transitions run through the transition
                         control next to the state badge above (WI-2.1/2.2) */}
                     <ViewEditBadge
-                      label="State"
+                      label={tc('lifecycleState')}
                       value={currentIssue.state}
                       onChange={() => undefined}
                       isEditing={false}
@@ -411,36 +463,36 @@ export function IssueDetail({
                       variant={stateVariant}
                     />
                     <ViewEditBadge
-                      label="Category"
+                      label={tc('category')}
                       value={isEditing ? issue.category : currentIssue.category}
                       onChange={(v) => updateField('category', v)}
                       isEditing={isEditing}
-                      options={CATEGORY_OPTIONS}
+                      options={categoryOptions}
                     />
                     <ViewEditBadge
-                      label="Severity"
+                      label={tc('severity')}
                       value={isEditing ? issue.severity : currentIssue.severity}
                       onChange={(v) => updateField('severity', v)}
                       isEditing={isEditing}
-                      options={SEVERITY_OPTIONS}
+                      options={severityOptions}
                       variant={severityVariant}
                     />
                     <ViewEditBadge
-                      label="Priority"
+                      label={tc('priority')}
                       value={isEditing ? issue.priority : currentIssue.priority}
                       onChange={(v) => updateField('priority', v)}
                       isEditing={isEditing}
-                      options={PRIORITY_OPTIONS}
+                      options={priorityOptions}
                       variant={priorityVariant}
                     />
                     <ViewEditTextarea
-                      label="Description"
+                      label={tc('description')}
                       value={
                         isEditing ? issue.description : currentIssue.description
                       }
                       onChange={(v) => updateField('description', v)}
                       isEditing={isEditing}
-                      placeholder="Detailed description of the issue"
+                      placeholder={t('descriptionPlaceholder')}
                       className="md:col-span-2"
                     />
                   </FieldList>
@@ -449,27 +501,27 @@ export function IssueDetail({
 
               <Card>
                 <CardHeader>
-                  <CardTitle>Root Cause & Resolution</CardTitle>
+                  <CardTitle>{t('rootCauseResolution')}</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <FieldList className="space-y-6">
                     <ViewEditTextarea
-                      label="Root Cause"
+                      label={tc('rootCause')}
                       value={
                         isEditing ? issue.rootCause : currentIssue.rootCause
                       }
                       onChange={(v) => updateField('rootCause', v)}
                       isEditing={isEditing}
-                      placeholder="Root cause analysis"
+                      placeholder={t('rootCausePlaceholder')}
                     />
                     <ViewEditTextarea
-                      label="Resolution"
+                      label={tc('resolution')}
                       value={
                         isEditing ? issue.resolution : currentIssue.resolution
                       }
                       onChange={(v) => updateField('resolution', v)}
                       isEditing={isEditing}
-                      placeholder="How the issue was resolved"
+                      placeholder={t('resolutionPlaceholder')}
                     />
                   </FieldList>
                 </CardContent>
@@ -479,12 +531,12 @@ export function IssueDetail({
             <div className="space-y-6">
               <Card>
                 <CardHeader>
-                  <CardTitle>Assignment</CardTitle>
+                  <CardTitle>{tc('assignment')}</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <FieldList className="space-y-4">
                     <ViewEditText
-                      label="Assigned To"
+                      label={tc('assignedTo')}
                       value={
                         isEditing ? issue.assignedTo : currentIssue.assignedTo
                       }
@@ -493,11 +545,11 @@ export function IssueDetail({
                       placeholder="user@example.com"
                     />
                     <ViewEditStatic
-                      label="Reported Date"
+                      label={t('reportedDate')}
                       value={formatDate(currentIssue.reportedDate)}
                     />
                     <ViewEditStatic
-                      label="Resolved Date"
+                      label={t('resolvedDate')}
                       value={formatDate(currentIssue.resolvedDate)}
                     />
                   </FieldList>
@@ -509,7 +561,7 @@ export function IssueDetail({
                 <Card>
                   <CardHeader>
                     <CardTitle id={designsTitleId}>
-                      Associated Designs
+                      {t('associatedDesigns')}
                     </CardTitle>
                   </CardHeader>
                   <CardContent>
@@ -519,11 +571,11 @@ export function IssueDetail({
                           designs={designs}
                           value={issue.designIds || []}
                           onChange={(value) => updateField('designIds', value)}
-                          placeholder="Select designs..."
+                          placeholder={t('selectDesigns')}
                           aria-labelledby={designsTitleId}
                         />
                         <p className="text-sm text-fg-muted">
-                          Optional: Associate with one or more designs
+                          {t('associateDesignsHint')}
                         </p>
                       </div>
                     ) : selectedDesigns.length > 0 ? (
@@ -536,7 +588,7 @@ export function IssueDetail({
                       </div>
                     ) : (
                       <p className="text-sm text-fg-muted">
-                        No designs associated
+                        {t('noDesignsAssociated')}
                       </p>
                     )}
                   </CardContent>
@@ -562,7 +614,7 @@ export function IssueDetail({
                   >
                     <CardHeader className="pb-3">
                       <CollapsibleTrigger className="hover:opacity-70">
-                        <CardTitle>Custom Attributes</CardTitle>
+                        <CardTitle>{tc('customAttributes')}</CardTitle>
                       </CollapsibleTrigger>
                     </CardHeader>
                     <CollapsibleContent>
@@ -585,7 +637,7 @@ export function IssueDetail({
                           </FieldList>
                         ) : (
                           <p className="text-sm text-fg-muted">
-                            No custom attributes defined.
+                            {tc('noCustomAttributes')}
                           </p>
                         )}
                       </CardContent>
@@ -598,27 +650,27 @@ export function IssueDetail({
                 <Card>
                   <CardHeader>
                     <CollapsibleTrigger className="hover:opacity-70">
-                      <CardTitle>Metadata</CardTitle>
+                      <CardTitle>{tc('metadata')}</CardTitle>
                     </CollapsibleTrigger>
                   </CardHeader>
                   <CollapsibleContent>
                     <CardContent>
                       <FieldList className="space-y-3">
                         <ViewEditStatic
-                          label="Revision"
+                          label={tc('revision')}
                           value={currentIssue.revision}
                         />
                         <ViewEditStatic
-                          label="Created"
+                          label={tc('created')}
                           value={formatDate(currentIssue.createdAt)}
                         />
                         <ViewEditStatic
-                          label="Last Modified"
+                          label={tc('lastModified')}
                           value={formatDate(currentIssue.modifiedAt)}
                         />
                         {!isCreateMode && (
                           <ViewEditStatic
-                            label="Issue ID"
+                            label={t('issueId')}
                             value={currentIssue.id}
                             mono
                           />
@@ -643,9 +695,7 @@ export function IssueDetail({
           ) : (
             <Card>
               <CardContent className="py-12 text-center">
-                <p className="text-fg-muted">
-                  Save the issue first to view history
-                </p>
+                <p className="text-fg-muted">{t('saveFirstForHistory')}</p>
               </CardContent>
             </Card>
           )}

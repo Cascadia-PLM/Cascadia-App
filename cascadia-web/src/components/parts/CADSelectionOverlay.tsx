@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
+import { useTranslation } from 'react-i18next'
 
 import { useNavigate } from '@tanstack/react-router'
 import {
@@ -11,9 +12,11 @@ import {
   Link2,
   MousePointerClick,
 } from 'lucide-react'
+import { cadSelectionOverlay_i18n_namespace } from './CADSelectionOverlay.i18n'
 import type { CADPartTreeVisibility } from './CADPartTree'
 import type { CADSelectionState } from './useCADSelectionState'
 import type { CadModelNode } from '@cascadia/commons/vault/cad-nodes'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   ContextMenuContent,
   ContextMenuItem,
@@ -46,6 +49,7 @@ export function CADSelectionCaption({
 }: {
   selection: CADSelectionState
 }) {
+  const { t } = useTranslation(cadSelectionOverlay_i18n_namespace)
   const node = selection.selectedNode
   if (!node) return null
   // An unmatched node is not a finding about the part the user clicked — it is
@@ -66,7 +70,7 @@ export function CADSelectionCaption({
             {node.part.name ?? node.name}
           </span>
           <span className="text-[11px] text-fg-subtle shrink-0">
-            Rev {node.part.revision}
+            {t('revision', { revision: node.part.revision })}
           </span>
           <StateBadge itemType={node.part.itemType} state={node.part.state} />
         </div>
@@ -78,8 +82,8 @@ export function CADSelectionCaption({
           </span>
           <span className="text-[11px] text-fg-muted shrink-0">
             {node.resolution === 'excluded'
-              ? 'not a BOM part'
-              : 'no matching part'}
+              ? t('notBomPart')
+              : t('noMatchingPart')}
           </span>
         </div>
       )}
@@ -107,6 +111,8 @@ export function CADSelectionMenu({
   /** Show/hide controls for the selected part, when the viewer offers them. */
   visibility?: CADPartTreeVisibility
 }) {
+  const { t } = useTranslation(cadSelectionOverlay_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const navigate = useNavigate()
   const node = selection.selectedNode
 
@@ -115,7 +121,7 @@ export function CADSelectionMenu({
       <ContextMenuContent>
         <ContextMenuItem disabled>
           <MousePointerClick className="mr-1.5 h-3.5 w-3.5" />
-          Click a part to select it
+          {t('clickToSelect')}
         </ContextMenuItem>
       </ContextMenuContent>
     )
@@ -142,30 +148,30 @@ export function CADSelectionMenu({
             }
           >
             <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
-            Open in new tab
+            {t('openInNewTab')}
           </ContextMenuItem>
           <ContextMenuItem onClick={() => navigate({ to: route })}>
             <MousePointerClick className="mr-1.5 h-3.5 w-3.5" />
-            Open
+            {tc('open')}
           </ContextMenuItem>
         </>
       ) : (
         <ContextMenuItem disabled>
           <HelpCircle className="mr-1.5 h-3.5 w-3.5" />
           {node.resolution === 'excluded'
-            ? 'Marked as not a BOM part'
-            : 'No matching part in this BOM'}
+            ? t('markedNotBom')
+            : t('noMatchingInBom')}
         </ContextMenuItem>
       )}
 
       <ContextMenuSeparator />
       <ContextMenuItem onClick={onRelink}>
         <Link2 className="mr-1.5 h-3.5 w-3.5" />
-        {node.part ? 'Link to a different part…' : 'Link to a part…'}
+        {node.part ? t('linkDifferent') : t('linkPart')}
       </ContextMenuItem>
       <ContextMenuItem onClick={() => void copyLabel(node)}>
         <Copy className="mr-1.5 h-3.5 w-3.5" />
-        Copy {node.part ? 'part number' : 'CAD name'}
+        {node.part ? t('copyPartNumber') : t('copyCadName')}
       </ContextMenuItem>
       {visibility && (
         <>
@@ -175,14 +181,14 @@ export function CADSelectionMenu({
             onClick={() => visibility.onShowOnly(node.nodeKey)}
           >
             <Eye className="mr-1.5 h-3.5 w-3.5" />
-            Show only this part
+            {t('showOnly')}
           </ContextMenuItem>
           <ContextMenuItem
             data-testid="cad-selection-hide"
             onClick={() => visibility.onHide(node.nodeKey)}
           >
             <EyeOff className="mr-1.5 h-3.5 w-3.5" />
-            Hide this part
+            {t('hidePart')}
           </ContextMenuItem>
           <ContextMenuItem
             data-testid="cad-selection-show-all"
@@ -193,7 +199,7 @@ export function CADSelectionMenu({
             onClick={visibility.onShowAll}
           >
             <Eye className="mr-1.5 h-3.5 w-3.5" />
-            Show all parts
+            {tc('showAllParts')}
           </ContextMenuItem>
         </>
       )}

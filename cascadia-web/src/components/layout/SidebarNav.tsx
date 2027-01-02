@@ -21,18 +21,30 @@ import {
   Users,
   Webhook,
 } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { SidebarNavItem } from './SidebarNavItem'
 import { SidebarSection } from './SidebarSection'
 import { NavSubItem } from './NavSubItem'
 import './core-nav'
+import { sidebar_i18n_namespace } from './Sidebar.i18n'
 import type { SidebarNavProps } from './types'
 import type { NavGroupDef } from '@/ui/nav-registry'
+import { getNavGroups } from '@/ui/nav-registry'
 import { useSystemAccess } from '@/hooks/usePermissions'
 import { isModuleOn, useFeatureModules } from '@/hooks/useFeatureModules'
-import { getNavGroups } from '@/ui/nav-registry'
 import { Slot } from '@/ui/slot-registry'
 
 const COLLAPSED_GROUPS_KEY = 'nav-groups-collapsed'
+
+type NavTranslate = (key: string, options: { ns: string }) => string
+
+/**
+ * Narrow the dynamic namespace lookup so TypeScript does not expand every
+ * registered namespace at each call site.
+ */
+function translateNavLabel(t: unknown, label: NavGroupDef['label']): string {
+  return (t as NavTranslate)(label.key, { ns: label.ns })
+}
 
 function readCollapsedGroups(): Set<string> {
   try {
@@ -78,6 +90,8 @@ function NavGroup({
   collapsed: boolean
   onToggle: () => void
 }) {
+  const { t } = useTranslation(sidebar_i18n_namespace)
+
   return (
     <div data-testid={`nav-group-${group.id}`}>
       {isOpen ? (
@@ -88,7 +102,7 @@ function NavGroup({
           className="mt-6 mb-2 w-full flex items-center justify-between px-3 text-xs font-semibold text-fg-muted uppercase tracking-wider hover:text-fg-secondary"
           data-testid={`nav-group-toggle-${group.id}`}
         >
-          <span>{group.label}</span>
+          <span>{translateNavLabel(t, group.label)}</span>
           {collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
         </button>
       ) : (
@@ -100,7 +114,7 @@ function NavGroup({
             key={item.to}
             to={item.to}
             icon={item.icon}
-            label={item.label}
+            label={translateNavLabel(t, item.label)}
             isOpen={isOpen}
             iconSize={iconSize}
             onClick={onNavClick}
@@ -130,6 +144,7 @@ export function SidebarNav({
 }: SidebarNavProps) {
   const { canAccess: canAccessSystem, canManage: canManageSystem } =
     useSystemAccess()
+  const { t } = useTranslation(sidebar_i18n_namespace)
   const [adminExpanded, setAdminExpanded] = useState(false)
   const [designsExpanded, setDesignsExpanded] = useState(false)
   const enabledModules = useFeatureModules()
@@ -173,7 +188,7 @@ export function SidebarNav({
       <SidebarNavItem
         to="/"
         icon={Home}
-        label="Dashboard"
+        label={t('dashboard')}
         isOpen={isOpen}
         iconSize={iconSize}
         onClick={onNavClick}
@@ -182,12 +197,12 @@ export function SidebarNav({
       />
 
       {/* Organization Section */}
-      <SectionHeader label="Organization" isOpen={isOpen} />
+      <SectionHeader label={t('organization')} isOpen={isOpen} />
 
       <SidebarNavItem
         to="/programs"
         icon={Briefcase}
-        label="Programs"
+        label={t('programs')}
         isOpen={isOpen}
         iconSize={iconSize}
         onClick={onNavClick}
@@ -196,7 +211,7 @@ export function SidebarNav({
 
       <SidebarSection
         icon={Box}
-        label="Designs"
+        label={t('designs')}
         basePath="/designs"
         isOpen={isOpen}
         isExpanded={designsExpanded}
@@ -209,7 +224,7 @@ export function SidebarNav({
         <NavSubItem
           to="/designs"
           icon={Box}
-          label="All Designs"
+          label={t('allDesigns')}
           onClick={onNavClick}
           activeOptions={{ exact: true }}
           testId="nav-designs"
@@ -217,7 +232,7 @@ export function SidebarNav({
         <NavSubItem
           to="/designs/workspaces"
           icon={GitFork}
-          label="My Workspaces"
+          label={t('myWorkspaces')}
           onClick={onNavClick}
         />
         <Slot name="designs-nav-items" props={{ onNavClick }} />
@@ -241,12 +256,12 @@ export function SidebarNav({
       ))}
 
       {/* Analytics Section */}
-      <SectionHeader label="Analytics" isOpen={isOpen} />
+      <SectionHeader label={t('analytics')} isOpen={isOpen} />
 
       <SidebarNavItem
         to="/reports"
         icon={BarChart3}
-        label="Reports"
+        label={t('reports')}
         isOpen={isOpen}
         iconSize={iconSize}
         onClick={onNavClick}
@@ -259,12 +274,12 @@ export function SidebarNav({
           navigation offers. */}
       {canAccessSystem && (
         <>
-          <SectionHeader label="System" isOpen={isOpen} />
+          <SectionHeader label={t('system')} isOpen={isOpen} />
 
           <SidebarNavItem
             to="/lifecycles"
             icon={RotateCcw}
-            label="Lifecycles"
+            label={t('lifecycles')}
             isOpen={isOpen}
             iconSize={iconSize}
             onClick={onNavClick}
@@ -273,7 +288,7 @@ export function SidebarNav({
           <SidebarNavItem
             to="/users"
             icon={Users}
-            label="Users"
+            label={t('users')}
             isOpen={isOpen}
             iconSize={iconSize}
             onClick={onNavClick}
@@ -284,7 +299,7 @@ export function SidebarNav({
           {canManageSystem && (
             <SidebarSection
               icon={Settings}
-              label="Administration"
+              label={t('administration')}
               basePath="/admin"
               isOpen={isOpen}
               isExpanded={adminExpanded}
@@ -296,50 +311,50 @@ export function SidebarNav({
               <NavSubItem
                 to="/admin"
                 icon={Settings}
-                label="Settings"
+                label={t('settings')}
                 onClick={onNavClick}
                 activeOptions={{ exact: true }}
               />
               <NavSubItem
                 to="/admin/roles"
                 icon={Shield}
-                label="Roles & Permissions"
+                label={t('rolesPermissions')}
                 onClick={onNavClick}
               />
               <NavSubItem
                 to="/admin/item-types"
                 icon={Layers}
-                label="Item Types"
+                label={t('itemTypes')}
                 onClick={onNavClick}
               />
               <NavSubItem
                 to="/admin/api-keys"
                 icon={KeyRound}
-                label="API Keys"
+                label={t('apiKeys')}
                 onClick={onNavClick}
               />
               <NavSubItem
                 to="/admin/jobs"
                 icon={Activity}
-                label="Jobs"
+                label={t('jobs')}
                 onClick={onNavClick}
               />
               <NavSubItem
                 to="/admin/events"
                 icon={Radio}
-                label="Domain Events"
+                label={t('domainEvents')}
                 onClick={onNavClick}
               />
               <NavSubItem
                 to="/admin/webhooks"
                 icon={Webhook}
-                label="Webhooks"
+                label={t('webhooks')}
                 onClick={onNavClick}
               />
               <NavSubItem
                 to="/admin/ai"
                 icon={Bot}
-                label="AI Assistant"
+                label={t('aiAssistant')}
                 onClick={onNavClick}
               />
             </SidebarSection>

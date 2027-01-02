@@ -22,7 +22,7 @@ import {
 } from './types/change-order'
 import { issueRelationships, issueSchema } from './types/issue'
 import { softwareRelationships, softwareSchema } from './types/software'
-import type { RelationshipConfig } from './types/base'
+import type { ItemTypeTextRef, RelationshipConfig } from './types/base'
 import type { ResourceType } from '../auth/permissions'
 import type { z } from 'zod'
 
@@ -46,8 +46,9 @@ export interface SharedItemTypeDef {
    * unlinkable, with nothing to say so.
    */
   detailPath: string
-  label: string
-  pluralLabel: string
+  label: ItemTypeTextRef
+  /** Localized short description of the item type. */
+  description: ItemTypeTextRef
   icon: string
   schema: z.ZodSchema
   lifecycleDefinitionId: string
@@ -69,18 +70,27 @@ export interface SharedItemTypeDef {
   createToolFields?: Record<string, z.ZodTypeAny>
 }
 
+/** i18next namespace owned by core's item-type definitions. */
+export const CORE_ITEM_TYPE_I18N_NAMESPACE = 'items.coreTypes'
+export const CORE_ITEM_TYPE_DESCRIPTION_I18N_NAMESPACE =
+  'items.coreTypes.description'
+
 /**
- * All item type definitions, keyed by type name.
+ * Core's built-in item type definitions. Kept as its own const so callers can
+ * derive the built-in key union with `keyof typeof` without a central list.
  */
-export const ITEM_TYPE_DEFINITIONS: Record<string, SharedItemTypeDef> = {
+export const CORE_ITEM_TYPE_DEFINITIONS = {
   Part: {
     name: 'Part',
     batchCreatable: true,
     dashboardStat: 'parts',
     resource: 'parts',
     detailPath: '/parts',
-    label: 'Part',
-    pluralLabel: 'Parts',
+    label: { ns: CORE_ITEM_TYPE_I18N_NAMESPACE, key: 'Part' },
+    description: {
+      ns: CORE_ITEM_TYPE_DESCRIPTION_I18N_NAMESPACE,
+      key: 'Part',
+    },
     icon: 'Package',
     schema: partSchema,
     lifecycleDefinitionId: LIFECYCLE_IDS.part,
@@ -95,8 +105,11 @@ export const ITEM_TYPE_DEFINITIONS: Record<string, SharedItemTypeDef> = {
     dashboardStat: 'documents',
     resource: 'documents',
     detailPath: '/documents',
-    label: 'Document',
-    pluralLabel: 'Documents',
+    label: { ns: CORE_ITEM_TYPE_I18N_NAMESPACE, key: 'Document' },
+    description: {
+      ns: CORE_ITEM_TYPE_DESCRIPTION_I18N_NAMESPACE,
+      key: 'Document',
+    },
     icon: 'FileText',
     schema: documentSchema,
     lifecycleDefinitionId: LIFECYCLE_IDS.document,
@@ -111,8 +124,11 @@ export const ITEM_TYPE_DEFINITIONS: Record<string, SharedItemTypeDef> = {
     dashboardStat: 'tasks',
     resource: 'tasks',
     detailPath: '/tasks',
-    label: 'Task',
-    pluralLabel: 'Tasks',
+    label: { ns: CORE_ITEM_TYPE_I18N_NAMESPACE, key: 'Task' },
+    description: {
+      ns: CORE_ITEM_TYPE_DESCRIPTION_I18N_NAMESPACE,
+      key: 'Task',
+    },
     icon: 'CheckSquare',
     schema: taskSchema,
     lifecycleDefinitionId: LIFECYCLE_IDS.task,
@@ -127,8 +143,11 @@ export const ITEM_TYPE_DEFINITIONS: Record<string, SharedItemTypeDef> = {
     dashboardStat: 'changeOrders',
     resource: 'change_orders',
     detailPath: '/change-orders',
-    label: 'Change Order',
-    pluralLabel: 'Change Orders',
+    label: { ns: CORE_ITEM_TYPE_I18N_NAMESPACE, key: 'ChangeOrder' },
+    description: {
+      ns: CORE_ITEM_TYPE_DESCRIPTION_I18N_NAMESPACE,
+      key: 'ChangeOrder',
+    },
     icon: 'GitBranch',
     schema: changeOrderSchema,
     lifecycleDefinitionId: LIFECYCLE_IDS.changeOrder,
@@ -146,8 +165,11 @@ export const ITEM_TYPE_DEFINITIONS: Record<string, SharedItemTypeDef> = {
     name: 'Issue',
     resource: 'issues',
     detailPath: '/issues',
-    label: 'Issue',
-    pluralLabel: 'Issues',
+    label: { ns: CORE_ITEM_TYPE_I18N_NAMESPACE, key: 'Issue' },
+    description: {
+      ns: CORE_ITEM_TYPE_DESCRIPTION_I18N_NAMESPACE,
+      key: 'Issue',
+    },
     icon: 'AlertTriangle',
     schema: issueSchema,
     lifecycleDefinitionId: LIFECYCLE_IDS.issue,
@@ -167,8 +189,11 @@ export const ITEM_TYPE_DEFINITIONS: Record<string, SharedItemTypeDef> = {
     name: 'Software',
     resource: 'software',
     detailPath: '/software',
-    label: 'Software',
-    pluralLabel: 'Software',
+    label: { ns: CORE_ITEM_TYPE_I18N_NAMESPACE, key: 'Software' },
+    description: {
+      ns: CORE_ITEM_TYPE_DESCRIPTION_I18N_NAMESPACE,
+      key: 'Software',
+    },
     icon: 'Cpu',
     schema: softwareSchema,
     lifecycleDefinitionId: LIFECYCLE_IDS.part,
@@ -182,6 +207,14 @@ export const ITEM_TYPE_DEFINITIONS: Record<string, SharedItemTypeDef> = {
     ],
     displayField: 'itemNumber',
   },
+} satisfies Record<string, SharedItemTypeDef>
+
+/**
+ * All item type definitions, keyed by type name. Core's built-ins are seeded
+ * here; module packages add theirs through `registerItemTypeDefinition`.
+ */
+export const ITEM_TYPE_DEFINITIONS: Record<string, SharedItemTypeDef> = {
+  ...CORE_ITEM_TYPE_DEFINITIONS,
 }
 
 /**

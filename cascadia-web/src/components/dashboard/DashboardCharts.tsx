@@ -3,6 +3,7 @@
 
 'use client'
 
+import { useTranslation } from 'react-i18next'
 import {
   Bar,
   BarChart,
@@ -16,6 +17,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
+import { dashboard_i18n_namespace } from './dashboard.i18n'
 import {
   Card,
   CardContent,
@@ -70,28 +72,30 @@ const TOOLTIP_CONTENT_STYLE = {
   borderRadius: '8px',
 } as const
 
-function formatDate(dateStr: string): string {
+function formatDate(dateStr: string, locale: string): string {
   const date = new Date(dateStr)
-  return date.toLocaleDateString('en-US', {
+  return date.toLocaleDateString(locale, {
     weekday: 'short',
     month: 'short',
     day: 'numeric',
   })
 }
 
-function formatShortDate(dateStr: string): string {
+function formatShortDate(dateStr: string, locale: string): string {
   const date = new Date(dateStr)
-  return date.toLocaleDateString('en-US', { weekday: 'short' })
+  return date.toLocaleDateString(locale, { weekday: 'short' })
 }
 
 export function ChangeOrdersChart({ data }: { data: Array<WeeklyDataPoint> }) {
+  const { t, i18n } = useTranslation(dashboard_i18n_namespace)
+  const locale = i18n.resolvedLanguage ?? 'en'
   const total = data.reduce((sum, d) => sum + d.count, 0)
 
   return (
     <Card>
       <CardHeader className="pb-2">
-        <CardTitle className="text-sm">Change Orders Opened</CardTitle>
-        <CardDescription>Last 7 days ({total} total)</CardDescription>
+        <CardTitle className="text-sm">{t('changeOrdersOpened')}</CardTitle>
+        <CardDescription>{t('lastSevenDays', { total })}</CardDescription>
       </CardHeader>
       <CardContent>
         <div className="h-[200px]">
@@ -103,7 +107,7 @@ export function ChangeOrdersChart({ data }: { data: Array<WeeklyDataPoint> }) {
               <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
               <XAxis
                 dataKey="date"
-                tickFormatter={formatShortDate}
+                tickFormatter={(value) => formatShortDate(value, locale)}
                 tick={{ fill: 'currentColor', fontSize: 12 }}
                 className="text-fg-secondary"
               />
@@ -113,14 +117,14 @@ export function ChangeOrdersChart({ data }: { data: Array<WeeklyDataPoint> }) {
                 className="text-fg-secondary"
               />
               <Tooltip
-                labelFormatter={(value) => formatDate(String(value))}
+                labelFormatter={(value) => formatDate(String(value), locale)}
                 contentStyle={TOOLTIP_CONTENT_STYLE}
               />
               <Bar
                 dataKey="count"
                 fill="var(--accent)"
                 radius={[4, 4, 0, 0]}
-                name="Change Orders"
+                name={t('changeOrdersSeries')}
               />
             </BarChart>
           </ResponsiveContainer>
@@ -131,13 +135,15 @@ export function ChangeOrdersChart({ data }: { data: Array<WeeklyDataPoint> }) {
 }
 
 export function PartsReleasedChart({ data }: { data: Array<WeeklyDataPoint> }) {
+  const { t, i18n } = useTranslation(dashboard_i18n_namespace)
+  const locale = i18n.resolvedLanguage ?? 'en'
   const total = data.reduce((sum, d) => sum + d.count, 0)
 
   return (
     <Card>
       <CardHeader className="pb-2">
-        <CardTitle className="text-sm">Parts Released</CardTitle>
-        <CardDescription>Last 7 days ({total} total)</CardDescription>
+        <CardTitle className="text-sm">{t('partsReleased')}</CardTitle>
+        <CardDescription>{t('lastSevenDays', { total })}</CardDescription>
       </CardHeader>
       <CardContent>
         <div className="h-[200px]">
@@ -149,7 +155,7 @@ export function PartsReleasedChart({ data }: { data: Array<WeeklyDataPoint> }) {
               <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
               <XAxis
                 dataKey="date"
-                tickFormatter={formatShortDate}
+                tickFormatter={(value) => formatShortDate(value, locale)}
                 tick={{ fill: 'currentColor', fontSize: 12 }}
                 className="text-fg-secondary"
               />
@@ -159,14 +165,14 @@ export function PartsReleasedChart({ data }: { data: Array<WeeklyDataPoint> }) {
                 className="text-fg-secondary"
               />
               <Tooltip
-                labelFormatter={(value) => formatDate(String(value))}
+                labelFormatter={(value) => formatDate(String(value), locale)}
                 contentStyle={TOOLTIP_CONTENT_STYLE}
               />
               <Bar
                 dataKey="count"
                 fill="var(--success)"
                 radius={[4, 4, 0, 0]}
-                name="Parts Released"
+                name={t('partsReleasedSeries')}
               />
             </BarChart>
           </ResponsiveContainer>
@@ -177,18 +183,19 @@ export function PartsReleasedChart({ data }: { data: Array<WeeklyDataPoint> }) {
 }
 
 export function PartTypeChart({ data }: { data: Array<CategoryDataPoint> }) {
+  const { t } = useTranslation(dashboard_i18n_namespace)
   const total = data.reduce((sum, d) => sum + d.value, 0)
 
   if (total === 0) {
     return (
       <Card>
         <CardHeader className="pb-2">
-          <CardTitle className="text-sm">Parts by Type</CardTitle>
-          <CardDescription>Distribution of part types</CardDescription>
+          <CardTitle className="text-sm">{t('partsByType')}</CardTitle>
+          <CardDescription>{t('partsByTypeDescription')}</CardDescription>
         </CardHeader>
         <CardContent>
           <div className="h-[200px] flex items-center justify-center text-fg-muted">
-            No parts data available
+            {t('noPartsData')}
           </div>
         </CardContent>
       </Card>
@@ -198,8 +205,8 @@ export function PartTypeChart({ data }: { data: Array<CategoryDataPoint> }) {
   return (
     <Card>
       <CardHeader className="pb-2">
-        <CardTitle className="text-sm">Parts by Type</CardTitle>
-        <CardDescription>{total} total parts</CardDescription>
+        <CardTitle className="text-sm">{t('partsByType')}</CardTitle>
+        <CardDescription>{t('totalParts', { total })}</CardDescription>
       </CardHeader>
       <CardContent>
         <div className="h-[200px]">
@@ -223,7 +230,10 @@ export function PartTypeChart({ data }: { data: Array<CategoryDataPoint> }) {
               </Pie>
               <Tooltip
                 contentStyle={TOOLTIP_CONTENT_STYLE}
-                formatter={(value) => [`${value} parts`, '']}
+                formatter={(value) => [
+                  t('partsValue', { value: String(value) }),
+                  '',
+                ]}
               />
               <Legend
                 wrapperStyle={{ fontSize: 12 }}
@@ -254,6 +264,7 @@ export function TasksByPriorityChart({
 }: {
   data: Array<CategoryDataPoint>
 }) {
+  const { t } = useTranslation(dashboard_i18n_namespace)
   const total = data.reduce((sum, d) => sum + d.value, 0)
 
   // Sort by priority order
@@ -268,12 +279,12 @@ export function TasksByPriorityChart({
     return (
       <Card>
         <CardHeader className="pb-2">
-          <CardTitle className="text-sm">Open Tasks by Priority</CardTitle>
-          <CardDescription>Task distribution by priority level</CardDescription>
+          <CardTitle className="text-sm">{t('openTasksByPriority')}</CardTitle>
+          <CardDescription>{t('openTasksDescription')}</CardDescription>
         </CardHeader>
         <CardContent>
           <div className="h-[200px] flex items-center justify-center text-fg-muted">
-            No open tasks
+            {t('noOpenTasks')}
           </div>
         </CardContent>
       </Card>
@@ -283,8 +294,8 @@ export function TasksByPriorityChart({
   return (
     <Card>
       <CardHeader className="pb-2">
-        <CardTitle className="text-sm">Open Tasks by Priority</CardTitle>
-        <CardDescription>{total} open tasks</CardDescription>
+        <CardTitle className="text-sm">{t('openTasksByPriority')}</CardTitle>
+        <CardDescription>{t('openTasks', { total })}</CardDescription>
       </CardHeader>
       <CardContent>
         <div className="h-[200px]">
@@ -309,7 +320,11 @@ export function TasksByPriorityChart({
                 width={50}
               />
               <Tooltip contentStyle={TOOLTIP_CONTENT_STYLE} />
-              <Bar dataKey="value" name="Tasks" radius={[0, 4, 4, 0]}>
+              <Bar
+                dataKey="value"
+                name={t('tasksSeries')}
+                radius={[0, 4, 4, 0]}
+              >
                 {sortedData.map((entry, index) => (
                   <Cell
                     key={`cell-${index}`}

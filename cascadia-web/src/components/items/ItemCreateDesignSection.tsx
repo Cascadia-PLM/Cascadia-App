@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
+import { useTranslation } from 'react-i18next'
 
 import { useId } from 'react'
 import { Info } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
+import { itemCreateDesignSection_i18n_namespace } from './ItemCreateDesignSection.i18n'
 import type { Design } from '@cascadia/commons/types/design'
 import { DesignPhaseIndicator } from '@/components/versioning/DesignPhaseIndicator'
 import { BranchSelector } from '@/components/versioning/BranchSelector'
 import { ViewEditSelect } from '@/components/ui'
 import { createRequiresBranch, designStatusQuery } from '@/query'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 interface ItemCreateDesignSectionProps {
   designs: Array<Design>
@@ -38,6 +41,8 @@ export function ItemCreateDesignSection({
   onBranchChange,
   itemLabel,
 }: ItemCreateDesignSectionProps) {
+  const { t } = useTranslation(itemCreateDesignSection_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { data: designStatus = null, isFetching: loadingStatus } = useQuery(
     designStatusQuery(designId ?? '', isCreateMode && Boolean(designId)),
   )
@@ -61,12 +66,12 @@ export function ItemCreateDesignSection({
   return (
     <>
       <ViewEditSelect
-        label="Design"
+        label={t('design')}
         value={isEditing ? designId : displayedDesignId}
         onChange={onDesignChange}
         isEditing={isEditing && isCreateMode}
         options={designOptions}
-        placeholder="Select a design..."
+        placeholder={t('selectDesign')}
         required
         className="md:col-span-2"
         compact
@@ -85,7 +90,7 @@ export function ItemCreateDesignSection({
             id={branchLabelId}
             className="text-sm font-medium text-fg-secondary"
           >
-            Target Branch
+            {tc('targetBranch')}
             {branchRequired && (
               <span className="text-danger-fg ml-1" aria-hidden="true">
                 *
@@ -100,31 +105,24 @@ export function ItemCreateDesignSection({
               showMainOption={!branchRequired}
               aria-labelledby={branchLabelId}
               placeholder={
-                branchRequired ? 'Select branch...' : 'Main branch (default)'
+                branchRequired ? tc('selectBranch') : t('mainBranch')
               }
             />
             {branchRequired && (
               <div className="flex items-start gap-2 mt-2 p-3 bg-accent-soft text-accent-fg text-sm rounded-md">
                 <Info className="h-4 w-4 mt-0.5 flex-shrink-0" />
-                <span>
-                  This design is under change control. New {itemLabel} must be
-                  created on an ECO or workspace branch.
-                </span>
+                <span>{t('branchRequired', { item: itemLabel })}</span>
               </div>
             )}
             {!branchRequired && !selectedBranchId && (
               <div className="flex items-start gap-2 mt-2 p-3 bg-surface-muted text-fg-secondary text-sm rounded-md">
                 <Info className="h-4 w-4 mt-0.5 flex-shrink-0" />
-                <span>
-                  No branch selected - {itemLabel} will be created on the main
-                  branch. Select a workspace branch for private development
-                  work.
-                </span>
+                <span>{t('branchOptional', { item: itemLabel })}</span>
               </div>
             )}
             {branchRequired && !selectedBranchId && (
               <p className="text-sm text-danger-fg">
-                Please select a branch to create this {itemLabel} on
+                {t('selectBranchError', { item: itemLabel })}
               </p>
             )}
           </dd>

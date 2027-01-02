@@ -179,8 +179,6 @@ async function listItemTypes(): Promise<Record<string, unknown>> {
 
   const types = ItemTypeRegistry.getAllTypes().map((t) => ({
     name: t.name,
-    label: t.label,
-    pluralLabel: t.pluralLabel,
     lifecycleDefinitionId: t.lifecycleDefinitionId ?? null,
     relationshipCount: t.relationships.length,
   }))
@@ -281,7 +279,7 @@ Start here when diagnosing a broken or freshly installed instance.`,
     },
     {
       name: 'list_item_types',
-      description: `List every registered PLM item type with its label, backing table,
+      description: `List every registered PLM item type with its name, backing table,
 default lifecycle state, and relationship count. Includes admin-configured runtime
 overrides when the database is reachable. Use before customizing or adding item types.`,
       inputSchema: z.object({}),

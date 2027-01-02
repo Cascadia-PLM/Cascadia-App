@@ -5,8 +5,11 @@ import { Link, createFileRoute, useRouter } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { ArrowLeft, FileBox, GitBranch, GitMerge, Trash2 } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
+import { workspaceDetail_i18n_namespace } from './$id.i18n'
 import { DetailHeader, PageContainer } from '@/components/layout'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   Badge,
   Button,
@@ -53,6 +56,8 @@ export const Route = createFileRoute('/designs/workspaces/$id')({
 })
 
 function WorkspaceDetailPage() {
+  const { t } = useTranslation(workspaceDetail_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { id } = Route.useParams()
   const router = useRouter()
   const { confirm } = useAlertDialog()
@@ -89,20 +94,22 @@ function WorkspaceDetailPage() {
     // Only items created on the workspace die with it — checkouts revert
     const draftCount = workspace.workspaceOnlyItemCount
 
-    let description = `Are you sure you want to delete the workspace "${displayName}"?`
-    if (draftCount > 0) {
-      description += `\n\nThis will permanently delete ${draftCount} item${draftCount === 1 ? '' : 's'} that exist${draftCount === 1 ? 's' : ''} only on this workspace.`
-    }
-    description += '\n\nThis action cannot be undone.'
+    const description = [
+      t('deleteDescription', { name: displayName }),
+      ...(draftCount > 0
+        ? [t('deleteDraftWarning', { count: draftCount })]
+        : []),
+      t('deleteIrreversible'),
+    ].join('\n\n')
 
     confirm({
-      title: 'Delete Workspace',
+      title: t('deleteTitle'),
       description,
       actionLabel:
         draftCount > 0
-          ? `Delete Workspace and ${draftCount} Item${draftCount === 1 ? '' : 's'}`
-          : 'Delete Workspace',
-      cancelLabel: 'Cancel',
+          ? t('deleteWorkspaceAndItems', { count: draftCount })
+          : t('deleteWorkspace'),
+      cancelLabel: tc('cancel'),
       variant: 'destructive',
       onConfirm: async () => {
         try {
@@ -110,11 +117,14 @@ function WorkspaceDetailPage() {
             method: 'DELETE',
           })
 
-          showSuccess('Workspace deleted', `"${displayName}" has been deleted`)
+          showSuccess(
+            t('deletedTitle'),
+            t('deletedDescription', { name: displayName }),
+          )
           await invalidate('workspaces')
           router.navigate({ to: '/designs/workspaces' })
         } catch (error) {
-          handleError(error, { title: 'Failed to delete workspace' })
+          handleError(error, { title: t('deleteFailed') })
         }
       },
     })
@@ -125,7 +135,7 @@ function WorkspaceDetailPage() {
       <DetailHeader
         back={
           <Link to="/designs/workspaces">
-            <Button aria-label="Back" variant="outline" size="icon">
+            <Button aria-label={tc('back')} variant="outline" size="icon">
               <ArrowLeft className="h-4 w-4" />
             </Button>
           </Link>
@@ -134,7 +144,7 @@ function WorkspaceDetailPage() {
         title={displayName}
         badges={
           <Badge variant="secondary" className="text-base">
-            Workspace
+            {t('workspace')}
           </Badge>
         }
         summary={workspace.designName}
@@ -145,7 +155,7 @@ function WorkspaceDetailPage() {
           disabled={workspace.itemCount === 0}
         >
           <FileBox className="h-4 w-4 mr-2" />
-          Convert to ECO
+          {t('convertToEco')}
         </Button>
         <Button
           variant="outline"
@@ -153,11 +163,11 @@ function WorkspaceDetailPage() {
           disabled={workspace.itemCount === 0}
         >
           <GitMerge className="h-4 w-4 mr-2" />
-          Merge to ECO
+          {t('mergeToEco')}
         </Button>
         <Button variant="destructive" onClick={handleDelete}>
           <Trash2 className="h-4 w-4 mr-2" />
-          Delete
+          {tc('delete')}
         </Button>
       </DetailHeader>
 
@@ -168,32 +178,34 @@ function WorkspaceDetailPage() {
         className="w-full"
       >
         <TabsList className="grid w-full grid-cols-3">
-          <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="items">Items</TabsTrigger>
-          <TabsTrigger value="commits">Commits ({commits.length})</TabsTrigger>
+          <TabsTrigger value="overview">{tc('overview')}</TabsTrigger>
+          <TabsTrigger value="items">{t('items')}</TabsTrigger>
+          <TabsTrigger value="commits">
+            {t('commits', { count: commits.length })}
+          </TabsTrigger>
         </TabsList>
 
         {/* Overview Tab */}
         <TabsContent value="overview" className="mt-6 space-y-6">
           <Card>
             <CardHeader>
-              <CardTitle>Workspace Summary</CardTitle>
-              <CardDescription>
-                Overview of your workspace changes
-              </CardDescription>
+              <CardTitle>{t('summary')}</CardTitle>
+              <CardDescription>{t('summaryDescription')}</CardDescription>
             </CardHeader>
             <CardContent>
               <dl className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div>
                   <dt className="text-sm font-medium text-fg-muted">
-                    Workspace Name
+                    {tc('workspaceName')}
                   </dt>
                   <dd className="mt-1 text-lg font-semibold text-fg">
                     {displayName}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-sm font-medium text-fg-muted">Design</dt>
+                  <dt className="text-sm font-medium text-fg-muted">
+                    {t('design')}
+                  </dt>
                   <dd className="mt-1">
                     <Link
                       to="/designs/$id"
@@ -205,14 +217,17 @@ function WorkspaceDetailPage() {
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-sm font-medium text-fg-muted">Items</dt>
+                  <dt className="text-sm font-medium text-fg-muted">
+                    {t('items')}
+                  </dt>
                   <dd className="mt-1 text-lg text-fg">
-                    {workspace.itemCount} item
-                    {workspace.itemCount !== 1 ? 's' : ''}
+                    {t('itemCount', { count: workspace.itemCount })}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-sm font-medium text-fg-muted">Created</dt>
+                  <dt className="text-sm font-medium text-fg-muted">
+                    {tc('created')}
+                  </dt>
                   <dd className="mt-1 text-lg text-fg">
                     {new Date(workspace.createdAt).toLocaleDateString()}
                   </dd>
@@ -224,19 +239,19 @@ function WorkspaceDetailPage() {
           {/* Actions Card */}
           <Card>
             <CardHeader>
-              <CardTitle>Workspace Actions</CardTitle>
-              <CardDescription>Convert or merge this workspace</CardDescription>
+              <CardTitle>{t('actions')}</CardTitle>
+              <CardDescription>{t('actionsDescription')}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
               <div className="p-4 border border-border-strong rounded-lg">
                 <div className="flex items-start gap-3">
                   <FileBox className="h-5 w-5 text-accent-fg mt-1" />
                   <div className="flex-1">
-                    <h3 className="font-medium text-fg mb-1">Convert to ECO</h3>
+                    <h3 className="font-medium text-fg mb-1">
+                      {t('convertToEco')}
+                    </h3>
                     <p className="text-sm text-fg-secondary mb-3">
-                      Create a new Engineering Change Order from all items in
-                      this workspace. This will move all changes to a formal
-                      change control process.
+                      {t('convertDescription')}
                     </p>
                     <Button
                       size="sm"
@@ -244,7 +259,7 @@ function WorkspaceDetailPage() {
                       disabled={workspace.itemCount === 0}
                     >
                       <FileBox className="h-4 w-4 mr-2" />
-                      Convert to ECO
+                      {t('convertToEco')}
                     </Button>
                   </div>
                 </div>
@@ -255,12 +270,10 @@ function WorkspaceDetailPage() {
                   <GitMerge className="h-5 w-5 text-purple-600 dark:text-purple-400 mt-1" />
                   <div className="flex-1">
                     <h3 className="font-medium text-fg mb-1">
-                      Merge to Existing ECO
+                      {t('mergeTitle')}
                     </h3>
                     <p className="text-sm text-fg-secondary mb-3">
-                      Add all items from this workspace to an existing ECO. This
-                      combines your workspace changes with other changes already
-                      in the ECO.
+                      {t('mergeDescription')}
                     </p>
                     <Button
                       size="sm"
@@ -269,7 +282,7 @@ function WorkspaceDetailPage() {
                       disabled={workspace.itemCount === 0}
                     >
                       <GitMerge className="h-4 w-4 mr-2" />
-                      Merge to ECO
+                      {t('mergeToEco')}
                     </Button>
                   </div>
                 </div>
@@ -287,22 +300,20 @@ function WorkspaceDetailPage() {
         <TabsContent value="commits" className="mt-6">
           <Card>
             <CardHeader>
-              <CardTitle>Commit History</CardTitle>
-              <CardDescription>
-                All commits made on this workspace branch
-              </CardDescription>
+              <CardTitle>{t('commitHistory')}</CardTitle>
+              <CardDescription>{t('commitHistoryDescription')}</CardDescription>
             </CardHeader>
             <CardContent>
               {loadingCommits ? (
                 <div className="text-center py-8 text-fg-muted">
-                  Loading commits...
+                  {t('loadingCommits')}
                 </div>
               ) : commits.length === 0 ? (
                 <div className="text-center py-8 border rounded-lg">
                   <GitBranch className="h-12 w-12 mx-auto mb-4 opacity-50 text-fg-subtle" />
-                  <p className="text-fg-muted">No commits yet</p>
+                  <p className="text-fg-muted">{t('noCommits')}</p>
                   <p className="text-sm text-fg-subtle mt-2">
-                    Commits will appear here as you save changes to items
+                    {t('noCommitsDescription')}
                   </p>
                 </div>
               ) : (
@@ -313,7 +324,7 @@ function WorkspaceDetailPage() {
                       className="p-4 bg-surface-muted rounded-lg border border-border-strong"
                     >
                       <div className="font-medium text-fg">
-                        {commit.message || '(No message)'}
+                        {commit.message || t('noMessage')}
                       </div>
                       <div className="text-sm text-fg-muted mt-1">
                         {commit.createdAt instanceof Date
@@ -338,8 +349,8 @@ function WorkspaceDetailPage() {
         itemCount={workspace.itemCount}
         onSuccess={(changeOrderId, changeOrderNumber) => {
           showSuccess(
-            'ECO created',
-            `Successfully created ${changeOrderNumber}`,
+            t('ecoCreatedTitle'),
+            t('ecoCreatedDescription', { number: changeOrderNumber }),
           )
           void invalidate('workspaces', 'change-orders')
           router.navigate({
@@ -357,7 +368,7 @@ function WorkspaceDetailPage() {
         designId={workspace.designId}
         itemCount={workspace.itemCount}
         onSuccess={(changeOrderId) => {
-          showSuccess('Workspace merged', 'Items added to ECO')
+          showSuccess(t('mergedTitle'), t('mergedDescription'))
           void invalidate('workspaces', 'change-orders')
           router.navigate({
             to: '/change-orders/$id',

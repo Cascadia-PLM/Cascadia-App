@@ -2,8 +2,10 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { Download, Package, Trash2, Upload } from 'lucide-react'
+import { buildArtifactCard_i18n_namespace } from './BuildArtifactCard.i18n'
 import type { Software } from '@cascadia/commons/items/types/software'
 import type { FileMetadata } from '@/query'
 import {
@@ -17,6 +19,7 @@ import { useErrorHandler } from '@/hooks/useErrorHandler'
 import { apiErrorFromResponse, apiFetch } from '@/api/client'
 import { useReleasedFamily } from '@/hooks/useReleasedFamily'
 import { fileMetadataQuery, useInvalidateResources } from '@/query'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 /**
  * The primary build artifact slot (proposal §5.2): one vault file
@@ -25,6 +28,8 @@ import { fileMetadataQuery, useInvalidateResources } from '@/query'
  * on release alongside the source it was built from.
  */
 export function BuildArtifactCard({ software }: { software: Software }) {
+  const { t } = useTranslation(buildArtifactCard_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { handleError, showSuccess } = useErrorHandler()
   const invalidate = useInvalidateResources()
   const inputRef = useRef<HTMLInputElement>(null)
@@ -76,13 +81,13 @@ export function BuildArtifactCard({ software }: { software: Software }) {
         { method: 'POST', body: formData },
       )
       if (!response.ok) {
-        throw await apiErrorFromResponse(response, 'Upload failed')
+        throw await apiErrorFromResponse(response, tc('uploadFailed'))
       }
       const result = (await response.json()) as {
         data: { files: Array<FileMetadata> }
       }
       const uploaded = result.data.files[0]
-      if (!uploaded) throw new Error('Upload returned no file')
+      if (!uploaded) throw new Error(t('uploadReturnedNoFile'))
 
       await apiFetch(`/api/v1/software/${software.id}`, {
         method: 'PUT',
@@ -91,10 +96,10 @@ export function BuildArtifactCard({ software }: { software: Software }) {
 
       setArtifactFileId(uploaded.id)
       setArtifactName(file.name)
-      showSuccess('Build artifact attached', file.name)
+      showSuccess(t('attachedTitle'), file.name)
       await invalidate('files', 'software')
     } catch (error) {
-      handleError(error, { title: 'Failed to upload build artifact' })
+      handleError(error, { title: t('uploadFailedTitle') })
     } finally {
       setIsUploading(false)
     }
@@ -109,19 +114,24 @@ export function BuildArtifactCard({ software }: { software: Software }) {
       })
       setArtifactFileId(null)
       setArtifactName(null)
-      showSuccess('Build artifact detached', 'The vault file was kept')
+      showSuccess(t('detachedTitle'), t('detachedDescription'))
       await invalidate('software')
     } catch (error) {
-      handleError(error, { title: 'Failed to detach build artifact' })
+      handleError(error, { title: t('detachFailedTitle') })
     }
   }
+
+  let uploadLabel: string
+  if (isUploading) uploadLabel = tc('uploading')
+  else if (artifactFileId) uploadLabel = t('replaceArtifact')
+  else uploadLabel = t('uploadArtifact')
 
   return (
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Package className="h-4 w-4" />
-          Build Artifact
+          {t('buildArtifact')}
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
@@ -134,11 +144,11 @@ export function BuildArtifactCard({ software }: { software: Software }) {
         {artifactFileId ? (
           <div className="flex items-center justify-between gap-2">
             <span className="truncate text-sm text-fg-secondary">
-              {displayedArtifactName ?? 'Attached artifact'}
+              {displayedArtifactName ?? t('attachedArtifact')}
             </span>
             <div className="flex shrink-0 gap-1">
               <a href={`/api/v1/files/${artifactFileId}/download`} download>
-                <Button variant="ghost" size="sm" title="Download">
+                <Button variant="ghost" size="sm" title={tc('download')}>
                   <Download className="h-4 w-4" />
                 </Button>
               </a>
@@ -146,7 +156,7 @@ export function BuildArtifactCard({ software }: { software: Software }) {
                 <Button
                   variant="ghost"
                   size="sm"
-                  title="Detach"
+                  title={t('detach')}
                   onClick={handleRemove}
                 >
                   <Trash2 className="h-4 w-4 text-danger-fg" />
@@ -155,7 +165,7 @@ export function BuildArtifactCard({ software }: { software: Software }) {
             </div>
           </div>
         ) : (
-          <p className="text-sm text-fg-muted">No build artifact attached.</p>
+          <p className="text-sm text-fg-muted">{t('noArtifact')}</p>
         )}
         {!isReleased && (
           <Button
@@ -165,11 +175,7 @@ export function BuildArtifactCard({ software }: { software: Software }) {
             onClick={() => inputRef.current?.click()}
           >
             <Upload className="mr-2 h-4 w-4" />
-            {isUploading
-              ? 'Uploading...'
-              : artifactFileId
-                ? 'Replace artifact'
-                : 'Upload artifact'}
+            {uploadLabel}
           </Button>
         )}
       </CardContent>

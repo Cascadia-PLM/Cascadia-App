@@ -4,6 +4,8 @@
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Box } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { designModelViewer_i18n_namespace } from './DesignModelViewer.i18n'
 import type { ReactNode } from 'react'
 import type { BOMTreeNode, OrphanItem } from '@cascadia/commons/types/bom'
 import type { VersionContext } from '@/hooks/useVersionContext'
@@ -68,6 +70,7 @@ export function DesignModelViewer({
   scopeLabel,
   headerControls,
 }: DesignModelViewerProps) {
+  const { t } = useTranslation(designModelViewer_i18n_namespace)
   const { handleError } = useErrorHandler()
 
   const { data: structure } = useQuery(
@@ -109,7 +112,7 @@ export function DesignModelViewer({
       ? `${selectedPart.itemNumber}${
           selectedPart.name ? ` — ${selectedPart.name}` : ''
         }`
-      : 'Top-level parts of this design',
+      : t('topLevelParts'),
     selectedFile?.fileName,
   ]
     .filter(Boolean)
@@ -124,7 +127,7 @@ export function DesignModelViewer({
           <div>
             <div className="flex items-center gap-2">
               <Box className="h-5 w-5 text-fg-subtle" />
-              <CardTitle>3D Model</CardTitle>
+              <CardTitle>{t('model3d')}</CardTitle>
             </div>
             <CardDescription>{description}</CardDescription>
           </div>
@@ -137,7 +140,7 @@ export function DesignModelViewer({
               >
                 <SelectTrigger
                   className="w-[240px] h-8 text-xs"
-                  aria-label="Top-level part"
+                  aria-label={t('topLevelPart')}
                 >
                   <SelectValue />
                 </SelectTrigger>
@@ -173,8 +176,8 @@ export function DesignModelViewer({
             <Box className="h-8 w-8 text-fg-subtle" />
             <p className="text-sm text-fg-muted">
               {selectedPart
-                ? `No viewable 3D model is attached to ${selectedPart.itemNumber}.`
-                : 'This design has no top-level parts to display.'}
+                ? t('noModel', { part: selectedPart.itemNumber })
+                : t('noParts')}
             </p>
           </div>
         )}

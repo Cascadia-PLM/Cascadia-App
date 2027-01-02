@@ -3,7 +3,9 @@
 
 import { Link } from '@tanstack/react-router'
 import { useCallback } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Edit, Eye, MoreVertical, Trash2 } from 'lucide-react'
+import { taskTable_i18n_namespace } from './TaskTable.i18n'
 import type { Task } from '@cascadia/commons/items/types/task'
 import type { ColumnFiltersState, DataGridColumn, Row } from '@/components/ui'
 import { Badge, Button, DataGrid } from '@/components/ui'
@@ -20,6 +22,7 @@ import {
 } from '@/components/ui/ContextMenu'
 import { StateBadge } from '@/components/items/StateBadge'
 import { useLifecyclePhases } from '@/hooks/useLifecyclePhases'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 interface TaskTableProps {
   items: Array<Task>
@@ -29,6 +32,20 @@ interface TaskTableProps {
   columnFilters?: ColumnFiltersState
   onColumnFiltersChange?: (filters: ColumnFiltersState) => void
 }
+
+const PRIORITY_KEYS = {
+  Low: 'low',
+  Medium: 'medium',
+  High: 'high',
+  Critical: 'critical',
+} as const
+
+type PriorityValue = keyof typeof PRIORITY_KEYS
+
+const priorityKey = (priority: string) =>
+  priority in PRIORITY_KEYS
+    ? PRIORITY_KEYS[priority as PriorityValue]
+    : undefined
 
 const priorityColors: Record<
   string,
@@ -56,6 +73,8 @@ export function TaskTable({
   columnFilters,
   onColumnFiltersChange,
 }: TaskTableProps) {
+  const { t } = useTranslation(taskTable_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   // State filter options and badges come from the Task lifecycle's
   // configuration, not from a list in code
   const { data: lifecycle } = useLifecyclePhases('Task')
@@ -67,11 +86,11 @@ export function TaskTable({
   const columns: Array<DataGridColumn<Task>> = [
     {
       id: 'itemNumber',
-      header: 'Task Number',
+      header: tc('taskNumber'),
       accessorKey: 'itemNumber',
       enableFiltering: true,
       filterType: 'text',
-      filterPlaceholder: 'Search...',
+      filterPlaceholder: tc('searchPlaceholder'),
       cell: ({ row }) =>
         row.original.id ? (
           <Link
@@ -87,17 +106,17 @@ export function TaskTable({
     },
     {
       id: 'revision',
-      header: 'Rev',
+      header: tc('revision'),
       accessorKey: 'revision',
       enableSorting: true,
     },
     {
       id: 'name',
-      header: 'Name',
+      header: tc('name'),
       accessorKey: 'name',
       enableFiltering: true,
       filterType: 'text',
-      filterPlaceholder: 'Search...',
+      filterPlaceholder: tc('searchPlaceholder'),
       cell: ({ getValue }) => {
         const value = getValue() as string
         return (
@@ -109,25 +128,28 @@ export function TaskTable({
     },
     {
       id: 'priority',
-      header: 'Priority',
+      header: tc('priority'),
       accessorKey: 'priority',
       enableFiltering: true,
       filterType: 'multiSelect',
       filterOptions: [
-        { label: 'Low', value: 'Low' },
-        { label: 'Medium', value: 'Medium' },
-        { label: 'High', value: 'High' },
-        { label: 'Critical', value: 'Critical' },
+        { label: tc('low'), value: 'Low' },
+        { label: tc('medium'), value: 'Medium' },
+        { label: tc('high'), value: 'High' },
+        { label: tc('critical'), value: 'Critical' },
       ],
       cell: ({ getValue }) => {
         const value = getValue() as string | undefined
         if (!value) return null
-        return <Badge variant={priorityColors[value]}>{value}</Badge>
+        const key = priorityKey(value)
+        return (
+          <Badge variant={priorityColors[value]}>{key ? tc(key) : value}</Badge>
+        )
       },
     },
     {
       id: 'state',
-      header: 'State',
+      header: tc('lifecycleState'),
       accessorKey: 'state',
       enableFiltering: true,
       filterType: 'multiSelect',
@@ -138,7 +160,7 @@ export function TaskTable({
     },
     {
       id: 'dueDate',
-      header: 'Due Date',
+      header: tc('dueDate'),
       accessorKey: 'dueDate',
       enableSorting: true,
       cell: ({ getValue }) =>
@@ -146,12 +168,12 @@ export function TaskTable({
     },
     {
       id: 'estimatedHours',
-      header: 'Est. Hours',
+      header: t('estHours'),
       accessorKey: 'estimatedHours',
       enableSorting: true,
       enableFiltering: true,
       filterType: 'range',
-      filterPlaceholder: 'Any',
+      filterPlaceholder: tc('any'),
       meta: { align: 'right' },
       cell: ({ getValue }) => {
         const value = getValue() as number | undefined
@@ -170,7 +192,7 @@ export function TaskTable({
         <DropdownMenuTrigger asChild>
           <Button size="icon-sm" variant="ghost">
             <MoreVertical className="h-4 w-4" />
-            <span className="sr-only">Open menu</span>
+            <span className="sr-only">{tc('openMenu')}</span>
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
@@ -178,14 +200,14 @@ export function TaskTable({
             <DropdownMenuItem asChild>
               <Link to="/tasks/$id" params={{ id: task.id }}>
                 <Eye className="mr-2 h-4 w-4" />
-                View details
+                {tc('viewDetails')}
               </Link>
             </DropdownMenuItem>
           )}
           {onEdit && (
             <DropdownMenuItem onClick={() => onEdit(task)}>
               <Edit className="mr-2 h-4 w-4" />
-              Edit
+              {tc('edit')}
             </DropdownMenuItem>
           )}
           {onDelete && (
@@ -196,7 +218,7 @@ export function TaskTable({
                 className="text-danger-fg focus:text-danger-fg"
               >
                 <Trash2 className="mr-2 h-4 w-4" />
-                Delete
+                {tc('delete')}
               </DropdownMenuItem>
             </>
           )}
@@ -216,7 +238,7 @@ export function TaskTable({
           {onEdit && (
             <ContextMenuItem onClick={() => onEdit(task)}>
               <Edit className="mr-2 h-4 w-4" />
-              Edit
+              {tc('edit')}
             </ContextMenuItem>
           )}
           {onDelete && (
@@ -227,7 +249,7 @@ export function TaskTable({
                 className="text-danger-fg focus:text-danger-fg"
               >
                 <Trash2 className="mr-2 h-4 w-4" />
-                Delete
+                {tc('delete')}
               </ContextMenuItem>
             </>
           )}
@@ -252,8 +274,8 @@ export function TaskTable({
       enableContextMenu
       getRowUrl={getRowUrl}
       renderContextMenuItems={renderContextMenuItems}
-      emptyMessage="No tasks found"
-      emptyDescription="Create your first task to get started"
+      emptyMessage={t('emptyMessage')}
+      emptyDescription={t('emptyDescription')}
       exportFilename="tasks"
       columnFilters={columnFilters}
       onColumnFiltersChange={onColumnFiltersChange}

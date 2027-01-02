@@ -4,8 +4,11 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { GitBranch, Trash2 } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { workspacesList_i18n_namespace } from './index.i18n'
 import type { Workspace } from '@/query'
 import { PageContainer, PageHeader } from '@/components/layout'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   Badge,
   Button,
@@ -31,6 +34,8 @@ export const Route = createFileRoute('/designs/workspaces/')({
 })
 
 function WorkspacesPage() {
+  const { t } = useTranslation(workspacesList_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const queryClient = useQueryClient()
   const { confirm } = useAlertDialog()
   const { handleError, showSuccess } = useErrorHandler()
@@ -52,21 +57,25 @@ function WorkspacesPage() {
       // If we can't fetch, proceed without count
     }
 
-    // Build description with item count warning
-    let description = `Are you sure you want to delete the workspace "${displayName}" from ${workspace.designName}?`
-    if (draftCount > 0) {
-      description += `\n\nThis will permanently delete ${draftCount} item${draftCount === 1 ? '' : 's'} that exist${draftCount === 1 ? 's' : ''} only on this workspace.`
-    }
-    description += '\n\nThis action cannot be undone.'
+    const description = [
+      t('deleteDescription', {
+        name: displayName,
+        designName: workspace.designName,
+      }),
+      ...(draftCount > 0
+        ? [t('deleteDraftWarning', { count: draftCount })]
+        : []),
+      t('deleteIrreversible'),
+    ].join('\n\n')
 
     confirm({
-      title: 'Delete Workspace',
+      title: t('deleteTitle'),
       description,
       actionLabel:
         draftCount > 0
-          ? `Delete Workspace and ${draftCount} Item${draftCount === 1 ? '' : 's'}`
-          : 'Delete Workspace',
-      cancelLabel: 'Cancel',
+          ? t('deleteWorkspaceAndItems', { count: draftCount })
+          : t('deleteWorkspace'),
+      cancelLabel: tc('cancel'),
       variant: 'destructive',
       onConfirm: async () => {
         try {
@@ -74,10 +83,13 @@ function WorkspacesPage() {
             method: 'DELETE',
           })
 
-          showSuccess('Workspace deleted', `"${displayName}" has been deleted`)
+          showSuccess(
+            t('deletedTitle'),
+            t('deletedDescription', { name: displayName }),
+          )
           await invalidate('workspaces')
         } catch (error) {
-          handleError(error, { title: 'Failed to delete workspace' })
+          handleError(error, { title: t('deleteFailed') })
         }
       },
     })
@@ -97,7 +109,7 @@ function WorkspacesPage() {
 
   return (
     <PageContainer>
-      <PageHeader title="My Workspaces" />
+      <PageHeader title={t('title')} />
 
       {/* Workspaces by Design */}
       {Object.keys(workspacesByDesign).length === 0 ? (
@@ -105,11 +117,10 @@ function WorkspacesPage() {
           <CardContent className="py-12 text-center">
             <GitBranch className="h-12 w-12 text-fg-subtle mx-auto mb-4" />
             <h3 className="text-lg font-medium text-fg mb-2">
-              No workspaces yet
+              {t('emptyTitle')}
             </h3>
             <p className="text-fg-secondary max-w-md mx-auto">
-              Workspaces are private branches for development work. Create one
-              when adding new items to a design.
+              {t('emptyDescription')}
             </p>
           </CardContent>
         </Card>
@@ -128,8 +139,7 @@ function WorkspacesPage() {
                   </Link>
                 </CardTitle>
                 <CardDescription>
-                  {designWorkspaces.length} workspace
-                  {designWorkspaces.length !== 1 ? 's' : ''}
+                  {t('workspaceCount', { count: designWorkspaces.length })}
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -152,18 +162,19 @@ function WorkspacesPage() {
                               {displayName}
                             </div>
                             <div className="text-sm text-fg-muted">
-                              Created{' '}
-                              {new Date(
-                                workspace.createdAt,
-                              ).toLocaleDateString()}
+                              {t('createdWithDate', {
+                                date: new Date(
+                                  workspace.createdAt,
+                                ).toLocaleDateString(),
+                              })}
                             </div>
                           </div>
                           {workspace.isLocked && (
-                            <Badge variant="secondary">Locked</Badge>
+                            <Badge variant="secondary">{tc('locked')}</Badge>
                           )}
                         </Link>
                         <Button
-                          aria-label="Delete"
+                          aria-label={tc('delete')}
                           variant="ghost"
                           size="icon"
                           onClick={() => handleDeleteWorkspace(workspace)}

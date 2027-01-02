@@ -12,7 +12,9 @@ import {
   Package,
   Plus,
 } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { AddDesignToChangeOrderDialog } from './AddDesignToChangeOrderDialog'
+import { changeOrderSummaryDashboard_i18n_namespace } from './ChangeOrderSummaryDashboard.i18n'
 import {
   Badge,
   Button,
@@ -24,6 +26,7 @@ import {
 } from '@/components/ui'
 import { changeOrderSummaryQuery, useInvalidateResources } from '@/query'
 import { useLifecyclePhases } from '@/hooks/useLifecyclePhases'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 interface ChangeOrderSummaryDashboardProps {
   changeOrderId: string
@@ -32,6 +35,8 @@ interface ChangeOrderSummaryDashboardProps {
 export function ChangeOrderSummaryDashboard({
   changeOrderId,
 }: ChangeOrderSummaryDashboardProps) {
+  const { t } = useTranslation(changeOrderSummaryDashboard_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const invalidate = useInvalidateResources()
   const {
     data: summary,
@@ -56,7 +61,7 @@ export function ChangeOrderSummaryDashboard({
     return (
       <Card>
         <CardHeader>
-          <CardTitle>Change Order Summary</CardTitle>
+          <CardTitle>{t('summaryTitle')}</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="animate-pulse space-y-4">
@@ -76,16 +81,12 @@ export function ChangeOrderSummaryDashboard({
     return (
       <Card>
         <CardHeader>
-          <CardTitle>Change Order Summary</CardTitle>
+          <CardTitle>{t('summaryTitle')}</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="flex items-center gap-2 text-fg-muted">
             <AlertCircle className="h-5 w-5" />
-            <span>
-              {isError
-                ? 'Unable to load change order summary'
-                : 'No summary available'}
-            </span>
+            <span>{isError ? t('unableToLoad') : t('noSummary')}</span>
           </div>
         </CardContent>
       </Card>
@@ -100,7 +101,7 @@ export function ChangeOrderSummaryDashboard({
           <CardHeader className="pb-3">
             <CardDescription className="flex items-center gap-2">
               <Box className="h-4 w-4" />
-              Designs Affected
+              {t('designsAffected')}
             </CardDescription>
             <CardTitle className="text-3xl">{summary.designs.length}</CardTitle>
           </CardHeader>
@@ -109,7 +110,7 @@ export function ChangeOrderSummaryDashboard({
           <CardHeader className="pb-3">
             <CardDescription className="flex items-center gap-2">
               <Package className="h-4 w-4" />
-              Total Items
+              {t('totalItems')}
             </CardDescription>
             <CardTitle className="text-3xl">
               {summary.totalItemsAffected}
@@ -124,7 +125,7 @@ export function ChangeOrderSummaryDashboard({
               ) : (
                 <AlertCircle className="h-4 w-4 text-warning-fg" />
               )}
-              Status
+              {tc('status')}
             </CardDescription>
             <CardTitle className="text-xl">
               {summary.changeOrder.state}
@@ -139,7 +140,7 @@ export function ChangeOrderSummaryDashboard({
           <CardHeader className="pb-3">
             <CardTitle className="text-base flex items-center gap-2 text-warning-fg">
               <AlertCircle className="h-5 w-5" />
-              Validation Issues
+              {t('validationIssues')}
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -158,10 +159,8 @@ export function ChangeOrderSummaryDashboard({
       <Card>
         <CardHeader className="flex flex-row items-center justify-between space-y-0">
           <div>
-            <CardTitle>Affected Designs</CardTitle>
-            <CardDescription>
-              Designs and branches associated with this change order
-            </CardDescription>
+            <CardTitle>{t('affectedDesigns')}</CardTitle>
+            <CardDescription>{t('affectedDesignsDescription')}</CardDescription>
           </div>
           {isEditable && (
             <Button
@@ -170,7 +169,7 @@ export function ChangeOrderSummaryDashboard({
               onClick={() => setAddDesignDialogOpen(true)}
             >
               <Plus className="h-4 w-4 mr-1" />
-              Add Design
+              {t('addDesign')}
             </Button>
           )}
         </CardHeader>
@@ -206,11 +205,10 @@ export function ChangeOrderSummaryDashboard({
                       </div>
                     )}
                     <div className="text-sm text-fg-muted">
-                      {design.itemsAffected}{' '}
-                      {design.itemsAffected === 1 ? 'item' : 'items'}
+                      {t('itemCount', { count: design.itemsAffected })}
                     </div>
                     {design.hasCheckedOutItems && (
-                      <Badge variant="warning">checked out</Badge>
+                      <Badge variant="warning">{tc('checkedOut')}</Badge>
                     )}
                   </div>
                 </div>
@@ -219,10 +217,8 @@ export function ChangeOrderSummaryDashboard({
           ) : (
             <div className="text-center py-8 text-fg-muted">
               <Package className="h-12 w-12 mx-auto mb-3 opacity-50" />
-              <p className="font-medium">No designs affected yet</p>
-              <p className="text-sm mt-1">
-                Checkout items to this ECO to see them here
-              </p>
+              <p className="font-medium">{t('noDesignsYet')}</p>
+              <p className="text-sm mt-1">{t('checkoutHint')}</p>
             </div>
           )}
         </CardContent>

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
+import { useTranslation } from 'react-i18next'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { cn } from '@/utils'
 
 interface LoadingSpinnerProps {
@@ -14,6 +16,7 @@ export function LoadingSpinner({
   className,
   label,
 }: LoadingSpinnerProps) {
+  const { t } = useTranslation(common_i18n_namespace)
   const sizeClasses = {
     sm: 'w-8 h-8',
     md: 'w-12 h-12',
@@ -87,7 +90,7 @@ export function LoadingSpinner({
         className,
       )}
       role="status"
-      aria-label={label || 'Loading'}
+      aria-label={label || t('loading')}
     >
       <svg
         className={cn('animate-spin-smooth', sizeClasses[size])}

@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
+import { useTranslation } from 'react-i18next'
 
 import { createFileRoute, useNavigate, useRouter } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { z } from 'zod'
+import { partDetailRoute_i18n_namespace } from './detail.i18n'
 import type { Part } from '@cascadia/commons/items/types/part'
 import type { PartDetailTab } from '@/components/parts/PartDetail'
 import type { ItemDeleteIntent } from '@/components/items/itemBranchActions'
@@ -30,6 +32,7 @@ export const Route = createFileRoute('/parts/$id')({
 })
 
 function PartDetailPage() {
+  const { t } = useTranslation(partDetailRoute_i18n_namespace)
   const router = useRouter()
   const navigate = useNavigate()
   const { showSuccess } = useErrorHandler()
@@ -46,8 +49,8 @@ function PartDetailPage() {
     invalidates: ['parts'],
     onSuccess: (_data, updated) => {
       showSuccess(
-        'Part updated',
-        `${updated.itemNumber} has been updated successfully`,
+        t('updatedTitle'),
+        t('updatedDescription', { number: updated.itemNumber }),
       )
     },
   })
@@ -73,17 +76,17 @@ function PartDetailPage() {
     onSuccess: (_data, { deleted, intent }) => {
       if (intent.kind === 'change-order') {
         showSuccess(
-          'Part removed from ECO',
-          `${deleted.itemNumber} is no longer an affected item`,
+          t('removedFromEcoTitle'),
+          t('removedFromEcoDescription', { number: deleted.itemNumber }),
         )
         return
       }
 
       showSuccess(
-        intent.kind === 'branch' ? 'Branch deletion recorded' : 'Part deleted',
+        intent.kind === 'branch' ? t('branchDeletionTitle') : t('deletedTitle'),
         intent.kind === 'branch'
-          ? `${deleted.itemNumber} has been deleted on this branch`
-          : `${deleted.itemNumber} has been deleted`,
+          ? t('deletedOnBranch', { number: deleted.itemNumber })
+          : t('deletedDescription', { number: deleted.itemNumber }),
       )
       navigate({ to: '/parts' })
     },

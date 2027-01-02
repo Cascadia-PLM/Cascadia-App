@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
+import { useTranslation } from 'react-i18next'
+import { connectedAppsTable_i18n_namespace } from './ConnectedAppsTable.i18n'
 import type {
   AdminConnectedApp,
   ConnectedApp,
@@ -17,6 +19,7 @@ import {
 import { useAlertDialog } from '@/hooks/useAlertDialog'
 import { useResourceMutation } from '@/query'
 import { apiFetch } from '@/api/client'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 function formatDate(value: string | null, missing: string): string {
   if (!value) return missing
@@ -40,6 +43,8 @@ export function ConnectedAppsTable({
   basePath,
   showOwner = false,
 }: ConnectedAppsTableProps) {
+  const { t } = useTranslation(connectedAppsTable_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { confirm } = useAlertDialog()
   const disconnect = useResourceMutation({
     mutationFn: (id: string) =>
@@ -59,14 +64,14 @@ export function ConnectedAppsTable({
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>App</TableHead>
-              {showOwner && <TableHead>Connected by</TableHead>}
-              <TableHead>Access</TableHead>
-              <TableHead>Connected</TableHead>
-              <TableHead>Last used</TableHead>
-              <TableHead>Sign in again by</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead className="text-right">Actions</TableHead>
+              <TableHead>{t('app')}</TableHead>
+              {showOwner && <TableHead>{t('connectedBy')}</TableHead>}
+              <TableHead>{t('access')}</TableHead>
+              <TableHead>{t('connected')}</TableHead>
+              <TableHead>{tc('lastUsed')}</TableHead>
+              <TableHead>{t('signInAgainBy')}</TableHead>
+              <TableHead>{tc('status')}</TableHead>
+              <TableHead className="text-right">{tc('actions')}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -84,17 +89,17 @@ export function ConnectedAppsTable({
                 )}
                 <TableCell>
                   {app.access === 'write'
-                    ? 'Read and make changes'
-                    : 'Read only'}
+                    ? t('readAndMakeChanges')
+                    : t('readOnly')}
                 </TableCell>
                 <TableCell>{formatDate(app.connectedAt, '—')}</TableCell>
-                <TableCell>{formatDate(app.lastUsedAt, 'Never')}</TableCell>
-                <TableCell>{formatDate(app.expiresAt, 'No limit')}</TableCell>
+                <TableCell>{formatDate(app.lastUsedAt, tc('never'))}</TableCell>
+                <TableCell>{formatDate(app.expiresAt, t('noLimit'))}</TableCell>
                 <TableCell>
                   {app.status === 'active' ? (
-                    <Badge variant="success">Active</Badge>
+                    <Badge variant="success">{tc('active')}</Badge>
                   ) : (
-                    <Badge variant="secondary">Needs sign-in</Badge>
+                    <Badge variant="secondary">{t('needsSignIn')}</Badge>
                   )}
                 </TableCell>
                 <TableCell className="text-right">
@@ -104,17 +109,16 @@ export function ConnectedAppsTable({
                     disabled={disconnect.isPending}
                     onClick={() =>
                       confirm({
-                        title: `Disconnect ${app.appName}?`,
-                        description:
-                          'It loses access to Cascadia at once. Connecting it again means signing in again.',
-                        actionLabel: 'Disconnect',
-                        cancelLabel: 'Cancel',
+                        title: t('disconnectTitle', { name: app.appName }),
+                        description: t('disconnectDescription'),
+                        actionLabel: t('disconnect'),
+                        cancelLabel: tc('cancel'),
                         variant: 'destructive',
                         onConfirm: () => disconnect.mutate(app.id),
                       })
                     }
                   >
-                    Disconnect
+                    {t('disconnect')}
                   </Button>
                 </TableCell>
               </TableRow>

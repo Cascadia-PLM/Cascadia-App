@@ -2,12 +2,15 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { memo } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Handle, Position } from '@xyflow/react'
 import { Link } from '@tanstack/react-router'
+import { graphItemNode_i18n_namespace } from './GraphItemNode.i18n'
 import type { ExpandDirection } from '@/components/graph/GraphExpandButton'
 import { GraphExpandButton } from '@/components/graph/GraphExpandButton'
 import { useLifecycleState } from '@/components/items/StateBadge'
-import { getItemDetailPath } from '@/items/item-type-ui'
+import { getItemDetailPath, getItemTypeLabel } from '@/items/item-type-ui'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 interface GraphItemNodeProps {
   data: {
@@ -37,6 +40,8 @@ interface GraphItemNodeProps {
 }
 
 export const GraphItemNode = memo(({ data }: GraphItemNodeProps) => {
+  const { t } = useTranslation(graphItemNode_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const {
     itemId,
     itemNumber,
@@ -54,6 +59,7 @@ export const GraphItemNode = memo(({ data }: GraphItemNodeProps) => {
   } = data
 
   const stateStyle = useLifecycleState(itemType, state)
+  const itemTypeLabel = getItemTypeLabel(itemType)
 
   // Color coding by level
   const levelColors = {
@@ -165,7 +171,7 @@ export const GraphItemNode = memo(({ data }: GraphItemNodeProps) => {
           <span
             className={`text-xs px-2 py-0.5 rounded ${typeColors[itemType] || 'bg-surface-muted text-fg-secondary'}`}
           >
-            {itemType}
+            {itemTypeLabel}
           </span>
           <span
             className={`text-xs px-2 py-0.5 rounded ${stateStyle.className}`}
@@ -175,7 +181,9 @@ export const GraphItemNode = memo(({ data }: GraphItemNodeProps) => {
           {/* Cross-design indicator */}
           {isCrossDesign && designCodes && designCodes.length > 0 && (
             <span className="text-xs px-2 py-0.5 rounded bg-warning-soft text-warning-fg">
-              Design: {designCodes.join(', ')}
+              {t('designCodes', {
+                codes: designCodes.join(tc('listSeparator')),
+              })}
             </span>
           )}
         </div>
@@ -183,7 +191,7 @@ export const GraphItemNode = memo(({ data }: GraphItemNodeProps) => {
         {/* Level indicator (for debugging, can be removed) */}
         {level === 0 && (
           <div className="mt-2 text-xs font-semibold text-accent-fg">
-            Current Item
+            {t('currentItem')}
           </div>
         )}
       </div>

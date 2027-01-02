@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
+import { useTranslation } from 'react-i18next'
 
 import { useState } from 'react'
 import { useQueries } from '@tanstack/react-query'
 import { Check, Link2, X } from 'lucide-react'
 import { catalogEntry } from '@cascadia/commons/items/relationships/catalog'
+import { addRelationshipDialog_i18n_namespace } from './AddRelationshipDialog.i18n'
 import type { Part } from '@cascadia/commons/items/types/part'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   Dialog,
   DialogContent,
@@ -39,7 +42,7 @@ import { useErrorHandler } from '@/hooks/useErrorHandler'
 import { useListSelection } from '@/hooks/useListSelection'
 import { apiFetch } from '@/api/client'
 import { entityQuery, useInvalidateResources } from '@/query'
-import { ITEM_TYPE_OPTIONS } from '@/items/item-type-ui'
+import { getItemTypeOptions } from '@/items/item-type-ui'
 import {
   useEnabledItemTypeOptions,
   useItemTypeEnabled,
@@ -98,6 +101,8 @@ export function AddRelationshipDialog({
   branchId,
   onSuccess,
 }: AddRelationshipDialogProps) {
+  const { t } = useTranslation(addRelationshipDialog_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { alert } = useAlertDialog()
   const { handleError } = useErrorHandler()
   const invalidate = useInvalidateResources()
@@ -108,7 +113,7 @@ export function AddRelationshipDialog({
   const [itemType, setItemType] = useState(
     catalogedType?.targetTypes[0] ?? 'Part',
   )
-  const itemTypeOptions = useEnabledItemTypeOptions(ITEM_TYPE_OPTIONS)
+  const itemTypeOptions = useEnabledItemTypeOptions(getItemTypeOptions())
   const itemTypeEnabled = useItemTypeEnabled()
   const targetTypeOptions = catalogedType
     ? itemTypeOptions.filter((option) =>
@@ -212,11 +217,15 @@ export function AddRelationshipDialog({
       // A partial result is the endpoint's normal answer, not an exception, so
       // say what actually landed rather than letting rows vanish silently.
       if (data.skipped > 0 || data.errors.length > 0) {
-        const parts = [`Added ${data.created} of ${selectedCount}`]
-        if (data.skipped > 0) parts.push(`${data.skipped} already linked`)
-        if (data.errors.length > 0) parts.push(`${data.errors.length} failed`)
+        const parts: Array<string> = [
+          t('addedOf', { created: data.created, total: selectedCount }),
+        ]
+        if (data.skipped > 0)
+          parts.push(t('alreadyLinked', { count: data.skipped }))
+        if (data.errors.length > 0)
+          parts.push(t('failed', { count: data.errors.length }))
         alert({
-          title: data.created > 0 ? 'Partially added' : 'Nothing added',
+          title: data.created > 0 ? t('partiallyAdded') : t('nothingAdded'),
           description: `${parts.join('. ')}.`,
           variant: data.created > 0 ? 'default' : 'destructive',
         })
@@ -231,10 +240,7 @@ export function AddRelationshipDialog({
       setDetails({})
     } catch (error) {
       handleError(error, {
-        title:
-          selectedCount === 1
-            ? 'Failed to add relationship'
-            : 'Failed to add relationships',
+        title: selectedCount === 1 ? t('failedOne') : t('failedMany'),
       })
     } finally {
       setLoading(false)
@@ -245,10 +251,9 @@ export function AddRelationshipDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto auto-hide-scroll">
         <DialogHeader>
-          <DialogTitle>Add {relationshipType}</DialogTitle>
+          <DialogTitle>{t('title', { type: relationshipType })}</DialogTitle>
           <DialogDescription>
-            Search for items to add as {relationshipType.toLowerCase()}. Pick as
-            many as you need — they are added together.
+            {t('description', { type: relationshipType.toLowerCase() })}
           </DialogDescription>
         </DialogHeader>
 
@@ -258,9 +263,9 @@ export function AddRelationshipDialog({
             <BomScopeNotice scope={bomScope} />
           ) : (
             <div>
-              <Label>Item Type</Label>
+              <Label>{tc('itemType')}</Label>
               <Select value={itemType} onValueChange={setItemType}>
-                <SelectTrigger aria-label="Item Type">
+                <SelectTrigger aria-label={tc('itemType')}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -285,10 +290,10 @@ export function AddRelationshipDialog({
 
           {/* Search Input */}
           <div>
-            <Label>Search</Label>
+            <Label>{tc('search')}</Label>
             <Input
               type="text"
-              placeholder="Search by item number or name..."
+              placeholder={t('searchPlaceholder')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
@@ -299,10 +304,7 @@ export function AddRelationshipDialog({
             <div className="flex items-center justify-between gap-3 mb-1.5">
               {/* Says how the modifier keys work, because a list that looks
                   single-select gives no hint that they do */}
-              <p className="text-xs text-fg-muted">
-                Click to select. Shift+click for a range, Ctrl/Cmd+click to add
-                one at a time.
-              </p>
+              <p className="text-xs text-fg-muted">{t('selectHint')}</p>
               <div className="flex items-center gap-3 shrink-0">
                 {candidates.length > 0 && !selection.allVisibleSelected && (
                   <button
@@ -310,7 +312,7 @@ export function AddRelationshipDialog({
                     onClick={selection.selectAll}
                     className="text-xs text-accent-fg hover:underline"
                   >
-                    Select all
+                    {t('selectAll')}
                   </button>
                 )}
                 {selectedCount > 0 && (
@@ -319,7 +321,7 @@ export function AddRelationshipDialog({
                     onClick={selection.clear}
                     className="text-xs text-fg-secondary hover:underline"
                   >
-                    Clear
+                    {tc('clear')}
                   </button>
                 )}
               </div>
@@ -330,11 +332,11 @@ export function AddRelationshipDialog({
             <div className="border border-border-strong rounded-lg max-h-60 overflow-y-auto auto-hide-scroll select-none">
               {searching ? (
                 <div className="p-4 text-center text-sm text-fg-muted">
-                  Searching...
+                  {tc('searching')}
                 </div>
               ) : candidates.length === 0 ? (
                 <div className="p-4 text-center text-sm text-fg-muted">
-                  No items found
+                  {t('noItems')}
                 </div>
               ) : (
                 <div className="divide-y divide-border">
@@ -411,12 +413,10 @@ export function AddRelationshipDialog({
             <div className="space-y-3 p-4 bg-surface-muted rounded-lg">
               <div>
                 <h4 className="font-medium text-sm">
-                  Selected ({selectedCount})
+                  {tc('selected', { count: selectedCount })}
                 </h4>
                 <p className="text-xs text-fg-muted mt-0.5">
-                  {isBom
-                    ? 'Every BOM line needs a decimal quantity (e.g. 4 or 2.5). Reference designator and find number are optional.'
-                    : 'Quantity, reference designator and find number are optional.'}
+                  {isBom ? t('bomHelp') : t('genericHelp')}
                 </p>
               </div>
 
@@ -430,11 +430,11 @@ export function AddRelationshipDialog({
                     : 'grid-cols-[minmax(0,1fr)_4rem_6rem_4rem_1.75rem]',
                 )}
               >
-                <span>Item</span>
-                <span>Qty</span>
-                <span>Ref Des</span>
-                <span>Find #</span>
-                {isBom && <span>Execution</span>}
+                <span>{t('item')}</span>
+                <span>{t('qty')}</span>
+                <span>{t('refDes')}</span>
+                <span>{t('findNumber')}</span>
+                {isBom && <span>{t('execution')}</span>}
                 <span />
               </div>
 
@@ -470,7 +470,7 @@ export function AddRelationshipDialog({
                             'border-danger focus-visible:ring-danger',
                         )}
                         placeholder="1"
-                        aria-label={`Quantity for ${item.itemNumber}`}
+                        aria-label={t('quantityFor', { item: item.itemNumber })}
                         value={line.quantity}
                         onChange={(e) =>
                           setDetail(item.id, 'quantity', e.target.value)
@@ -480,7 +480,7 @@ export function AddRelationshipDialog({
                         type="text"
                         className="h-8"
                         placeholder="R1, C1"
-                        aria-label={`Reference designator for ${item.itemNumber}`}
+                        aria-label={t('refDesFor', { item: item.itemNumber })}
                         value={line.referenceDesignator}
                         onChange={(e) =>
                           setDetail(
@@ -494,7 +494,7 @@ export function AddRelationshipDialog({
                         type="number"
                         className="h-8"
                         placeholder="1"
-                        aria-label={`Find number for ${item.itemNumber}`}
+                        aria-label={t('findFor', { item: item.itemNumber })}
                         value={line.findNumber}
                         onChange={(e) =>
                           setDetail(item.id, 'findNumber', e.target.value)
@@ -509,7 +509,9 @@ export function AddRelationshipDialog({
                         >
                           <SelectTrigger
                             className="h-8"
-                            aria-label={`Execution for ${item.itemNumber}`}
+                            aria-label={t('executionFor', {
+                              item: item.itemNumber,
+                            })}
                           >
                             <SelectValue />
                           </SelectTrigger>
@@ -530,7 +532,7 @@ export function AddRelationshipDialog({
                         variant="ghost"
                         size="sm"
                         className="h-8 w-7 px-0"
-                        aria-label={`Remove ${item.itemNumber}`}
+                        aria-label={tc('removeItem', { item: item.itemNumber })}
                         onClick={() => selection.remove(item.id)}
                       >
                         <X className="h-4 w-4" />
@@ -549,7 +551,7 @@ export function AddRelationshipDialog({
             variant="outline"
             onClick={() => onOpenChange(false)}
           >
-            Cancel
+            {tc('cancel')}
           </Button>
           <Button
             type="button"
@@ -557,10 +559,10 @@ export function AddRelationshipDialog({
             disabled={selectedCount === 0 || loading || hasInvalidQuantity}
           >
             {loading
-              ? 'Adding...'
+              ? tc('adding')
               : selectedCount > 1
-                ? `Add ${selectedCount} Relationships`
-                : 'Add Relationship'}
+                ? t('addRelationships', { count: selectedCount })
+                : t('addRelationship')}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -23,6 +23,7 @@ import {
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import * as dagre from 'dagre'
+import { useTranslation } from 'react-i18next'
 import { isWorkingRevisionValue } from '@cascadia/commons/types/lifecycle'
 import { ChangeOrderGraphItemNode as ChangeOrderGraphItemNode } from './ChangeOrderGraphItemNode'
 import { ChangeOrderDesignStructureTree as ChangeOrderDesignStructureTree } from './ChangeOrderDesignStructureTree'
@@ -31,11 +32,13 @@ import { ParentPropagationDialog } from './ParentPropagationDialog'
 import { AddDesignToChangeOrderDialog } from './AddDesignToChangeOrderDialog'
 import { AddBomChildToChangeOrderDialog } from './AddBomChildToChangeOrderDialog'
 import { BatchAddToChangeOrderDialog } from './BatchAddToChangeOrderDialog'
+import { changeOrderAffectedItemsPanel_i18n_namespace } from './ChangeOrderAffectedItemsPanel.i18n'
 import type { Edge, Node } from '@xyflow/react'
 import type { BOMTreeNode } from './ChangeOrderTreeTable'
 import type { ChangeOrderAffectedItem } from '@/query'
 import type { DataGridColumn } from '@/components/ui/DataGrid'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { apiFetch } from '@/api/client'
 import { useTheme } from '@/theme'
 import {
@@ -150,6 +153,8 @@ export function ChangeOrderAffectedItemsPanel({
   changeOrderState,
   readOnly = false,
 }: ChangeOrderAffectedItemsPanelProps) {
+  const { t } = useTranslation(changeOrderAffectedItemsPanel_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { theme } = useTheme()
   const { handleError } = useErrorHandler()
   const invalidate = useInvalidateResources()
@@ -471,7 +476,7 @@ export function ChangeOrderAffectedItemsPanel({
 
       await invalidate('change-orders')
     } catch (error) {
-      handleError(error, { title: 'Failed to remove affected item' })
+      handleError(error, { title: t('failedRemoveAffected') })
     }
   }
 
@@ -492,13 +497,13 @@ export function ChangeOrderAffectedItemsPanel({
         await invalidate('change-orders')
         return true
       } catch (error) {
-        handleError(error, { title: 'Failed to set initial revision' })
+        handleError(error, { title: t('failedSetInitialRevision') })
         return false
       } finally {
         setSavingInitialRevisionId(null)
       }
     },
-    [changeOrderId, handleError, invalidate],
+    [changeOrderId, handleError, invalidate, t],
   )
 
   // Table view: enriched data with design info baked in
@@ -524,8 +529,9 @@ export function ChangeOrderAffectedItemsPanel({
     () => [
       {
         id: 'itemNumber',
-        header: 'Item Number',
-        accessorFn: (row) => row.affectedItemDetails?.itemNumber || '(New)',
+        header: tc('itemNumber'),
+        accessorFn: (row) =>
+          row.affectedItemDetails?.itemNumber || t('newItem'),
         enableSorting: true,
         enableFiltering: true,
         cell: ({ getValue }) => (
@@ -537,7 +543,7 @@ export function ChangeOrderAffectedItemsPanel({
       },
       {
         id: 'name',
-        header: 'Name',
+        header: tc('name'),
         accessorFn: (row) => row.affectedItemDetails?.name || '-',
         enableSorting: true,
         enableFiltering: true,
@@ -547,7 +553,7 @@ export function ChangeOrderAffectedItemsPanel({
       },
       {
         id: 'itemType',
-        header: 'Type',
+        header: tc('type'),
         accessorFn: (row) => row.affectedItemDetails?.itemType || '-',
         enableSorting: true,
         enableFiltering: true,
@@ -558,7 +564,7 @@ export function ChangeOrderAffectedItemsPanel({
               .map((i) => i.affectedItemDetails?.itemType)
               .filter(Boolean),
           ),
-        ].map((t) => ({ label: t!, value: t! })),
+        ].map((value) => ({ label: value!, value: value! })),
         cell: ({ getValue }) => (
           <span className="text-fg-secondary">{getValue() as string}</span>
         ),
@@ -566,7 +572,7 @@ export function ChangeOrderAffectedItemsPanel({
       },
       {
         id: 'design',
-        header: 'Design',
+        header: tc('design'),
         accessorKey: 'designCode',
         enableSorting: true,
         enableFiltering: true,
@@ -578,7 +584,7 @@ export function ChangeOrderAffectedItemsPanel({
       },
       {
         id: 'changeAction',
-        header: 'Action',
+        header: tc('action'),
         accessorKey: 'changeAction',
         enableSorting: true,
         enableFiltering: true,
@@ -602,7 +608,7 @@ export function ChangeOrderAffectedItemsPanel({
       },
       {
         id: 'current',
-        header: 'Current',
+        header: tc('current'),
         accessorFn: (row) =>
           row.currentState && row.currentRevision
             ? `${row.currentState} ${row.currentRevision}`
@@ -612,7 +618,7 @@ export function ChangeOrderAffectedItemsPanel({
       },
       {
         id: 'target',
-        header: 'Target',
+        header: tc('target'),
         accessorFn: (row) =>
           row.targetState && row.targetRevision
             ? `${row.targetState} ${row.targetRevision}`
@@ -622,7 +628,7 @@ export function ChangeOrderAffectedItemsPanel({
       },
       {
         id: 'initialRevisionOverride',
-        header: 'Initial Revision',
+        header: t('initialRevision'),
         accessorFn: (row) =>
           row.initialRevisionOverride ?? row.targetRevision ?? '',
         enableSorting: true,
@@ -645,13 +651,19 @@ export function ChangeOrderAffectedItemsPanel({
                 defaultValue={saved}
                 placeholder={
                   !saved && affected.targetRevision
-                    ? `Default (${affected.targetRevision})`
-                    : 'Lifecycle default'
+                    ? t('defaultWithRevision', {
+                        revision: affected.targetRevision,
+                      })
+                    : t('lifecycleDefault')
                 }
                 disabled={savingInitialRevisionId === affected.id}
                 className="h-6! w-32 font-mono text-xs"
-                aria-label={`Initial revision for ${affected.affectedItemDetails?.itemNumber ?? 'affected item'}`}
-                title="Leave blank to use the lifecycle default"
+                aria-label={t('initialRevisionFor', {
+                  itemNumber:
+                    affected.affectedItemDetails?.itemNumber ??
+                    t('affectedItemFallback'),
+                })}
+                title={t('leaveBlankHint')}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter') event.currentTarget.blur()
                   if (event.key === 'Escape') {
@@ -680,8 +692,10 @@ export function ChangeOrderAffectedItemsPanel({
           ) : (
             <span className="text-xs text-fg-muted">
               {affected.targetRevision
-                ? `Default (${affected.targetRevision})`
-                : 'Default'}
+                ? t('defaultWithRevision', {
+                    revision: affected.targetRevision,
+                  })
+                : t('defaultLabel')}
             </span>
           )
         },
@@ -694,12 +708,18 @@ export function ChangeOrderAffectedItemsPanel({
       isEditable,
       isSystemAdmin,
       savingInitialRevisionId,
+      t,
+      tc,
     ],
   )
 
   // Get count statistics
   const totalAffectedItems = affectedItems.length
   const totalDesigns = designs.length
+  const designsLabel = tc('designCount', { count: totalDesigns })
+  const affectedItemsLabel = t('affectedItemCount', {
+    count: totalAffectedItems,
+  })
 
   if (loading) {
     return (
@@ -724,12 +744,7 @@ export function ChangeOrderAffectedItemsPanel({
           data-testid="eco-restricted-notice"
         >
           <Lock className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>
-            This change order affects designs outside your programs. Those
-            entries are not shown, and it cannot be submitted or released from
-            here. Ask your administrator for access to the other programs this
-            change order touches.
-          </span>
+          <span>{t('restrictedNotice')}</span>
         </div>
       )}
 
@@ -744,12 +759,9 @@ export function ChangeOrderAffectedItemsPanel({
             ),
         ) && (
           <div className="rounded-md border border-border bg-accent-soft p-3 text-sm text-fg">
-            <p className="font-medium">Imported baseline revisions</p>
+            <p className="font-medium">{t('importedBaselineRevisions')}</p>
             <p className="mt-1 text-xs text-fg-secondary">
-              In Table View, an administrator may enter the existing formal
-              revision for each item&apos;s first release. Leave it blank to use
-              the lifecycle default. The values lock when the ECO leaves its
-              initial state.
+              {t('importedBaselineHelp')}
             </p>
           </div>
         )}
@@ -765,27 +777,28 @@ export function ChangeOrderAffectedItemsPanel({
           <TabsList className="border-b-0">
             <TabsTrigger value="tree" className="gap-2">
               <FolderTree className="h-4 w-4" />
-              Tree View
+              {t('treeView')}
             </TabsTrigger>
             <TabsTrigger value="graph" className="gap-2">
               <GitBranch className="h-4 w-4" />
-              Graph View
+              {t('graphView')}
             </TabsTrigger>
             <TabsTrigger value="table" className="gap-2">
               <TableIcon className="h-4 w-4" />
-              Table View
+              {t('tableView')}
             </TabsTrigger>
           </TabsList>
           <div className="ml-auto flex items-center gap-3 pb-1">
             <span className="text-xs text-fg-muted">
-              {totalDesigns} design{totalDesigns !== 1 ? 's' : ''},{' '}
-              {totalAffectedItems} affected item
-              {totalAffectedItems !== 1 ? 's' : ''}
+              {t('summaryCounts', {
+                designs: designsLabel,
+                items: affectedItemsLabel,
+              })}
             </span>
             {isEditable && (
               <Button size="sm" onClick={() => setAddDesignDialogOpen(true)}>
                 <Plus className="h-3.5 w-3.5 mr-1" />
-                Add Design
+                {t('addDesign')}
               </Button>
             )}
           </div>
@@ -821,16 +834,14 @@ export function ChangeOrderAffectedItemsPanel({
             <Card>
               <CardContent className="py-8">
                 <div className="text-center text-sm text-fg-muted">
-                  <p className="mb-3">
-                    No designs are affected by this ECO yet.
-                  </p>
+                  <p className="mb-3">{t('noDesignsAffected')}</p>
                   {isEditable && (
                     <Button
                       size="sm"
                       onClick={() => setAddDesignDialogOpen(true)}
                     >
                       <Plus className="h-3.5 w-3.5 mr-1" />
-                      Add Design
+                      {t('addDesign')}
                     </Button>
                   )}
                 </div>
@@ -850,22 +861,23 @@ export function ChangeOrderAffectedItemsPanel({
                 <div className="flex items-center justify-center py-12">
                   <RefreshCw className="h-5 w-5 animate-spin mr-2 text-fg-subtle" />
                   <span className="text-sm text-fg-muted">
-                    Loading structure graph...
+                    {t('loadingStructureGraph')}
                   </span>
                 </div>
               ) : designs.length === 0 ? (
                 <div className="text-center py-8">
-                  <p className="text-sm text-fg-muted">
-                    No designs added to this ECO yet
-                  </p>
+                  <p className="text-sm text-fg-muted">{t('noDesignsAdded')}</p>
                   <p className="text-xs text-fg-subtle mt-1">
-                    Add a design to see the BOM structure graph
+                    {t('addDesignHint')}
                   </p>
                 </div>
               ) : (
                 <FullscreenGraphWrapper
-                  title="Affected Items Graph"
-                  subtitle={`${graphNodes.length - 1} item${graphNodes.length - 1 !== 1 ? 's' : ''} (${affectedItems.length} affected)`}
+                  title={t('affectedItemsGraph')}
+                  subtitle={t('graphSubtitle', {
+                    count: graphNodes.length - 1,
+                    affected: affectedItems.length,
+                  })}
                   inlineHeight="600px"
                   headerControls={
                     <Button
@@ -875,27 +887,29 @@ export function ChangeOrderAffectedItemsPanel({
                       disabled={graphLoading}
                     >
                       <RefreshCw className="h-4 w-4 mr-1" />
-                      Refresh
+                      {tc('refresh')}
                     </Button>
                   }
                   footer={
                     <div className="flex items-center justify-between">
                       <div className="text-xs text-fg-secondary">
                         <span>
-                          Showing BOM structure with {graphNodes.length - 1}{' '}
-                          item{graphNodes.length - 1 !== 1 ? 's' : ''}
+                          {t('showingBom', {
+                            count: graphNodes.length - 1,
+                          })}
                         </span>
                         <span className="ml-2 text-accent-fg">
-                          ({affectedItems.length} affected)
+                          (
+                          {t('affectedCount', {
+                            count: affectedItems.length,
+                          })}
+                          )
                         </span>
                         <span className="ml-2 text-fg-subtle">
-                          • Greyed items are not in ECO
+                          {t('greyedNotice')}
                         </span>
                       </div>
-                      <p className="text-xs text-fg-muted">
-                        Use mouse wheel to zoom, drag to pan. Click item numbers
-                        to navigate.
-                      </p>
+                      <p className="text-xs text-fg-muted">{t('graphHelp')}</p>
                     </div>
                   }
                 >
@@ -935,8 +949,8 @@ export function ChangeOrderAffectedItemsPanel({
             exportFilename={`eco-${changeOrder?.itemNumber || changeOrderId}-affected-items`}
             enablePagination={affectedItemRows.length > 25}
             defaultPageSize={25}
-            emptyMessage="No affected items yet"
-            emptyDescription="Use the Tree View to browse designs and add items to this change order"
+            emptyMessage={t('emptyMessage')}
+            emptyDescription={t('emptyDescription')}
             enableContextMenu
             renderContextMenuItems={(row) => {
               const details = row.original.affectedItemDetails
@@ -958,7 +972,7 @@ export function ChangeOrderAffectedItemsPanel({
                       }
                     >
                       <Eye className="mr-2 h-4 w-4" />
-                      View
+                      {tc('view')}
                     </ContextMenuItem>
                   )}
                   {isEditable && (
@@ -969,7 +983,7 @@ export function ChangeOrderAffectedItemsPanel({
                         onClick={() => handleRemoveItem(row.original.id!)}
                       >
                         <Trash2 className="mr-2 h-4 w-4" />
-                        Remove
+                        {tc('remove')}
                       </ContextMenuItem>
                     </>
                   )}

@@ -3,7 +3,9 @@
 
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import { BarChart3, Plus } from 'lucide-react'
+import { reportsList_i18n_namespace } from './index.i18n'
 import type { Report } from '@cascadia/commons/reports/types'
 import { PageContainer } from '@/components/layout'
 import {
@@ -18,6 +20,7 @@ import { useAlertDialog } from '@/hooks/useAlertDialog'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
 import { reportListQuery, useInvalidateResources } from '@/query'
 import { apiFetch } from '@/api/client'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { ReportTable } from '@/components/reports/ReportTable'
 
 export const Route = createFileRoute('/reports/')({
@@ -27,6 +30,8 @@ export const Route = createFileRoute('/reports/')({
 })
 
 function ReportsListPage() {
+  const { t } = useTranslation(reportsList_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { confirm } = useAlertDialog()
   const { handleError } = useErrorHandler()
   const invalidate = useInvalidateResources()
@@ -36,10 +41,10 @@ function ReportsListPage() {
     if (!report.id) return
 
     confirm({
-      title: 'Delete Report',
-      description: `Are you sure you want to delete "${report.name}"? This action cannot be undone.`,
-      actionLabel: 'Delete',
-      cancelLabel: 'Cancel',
+      title: t('deleteReportTitle'),
+      description: t('deleteReportDescription', { name: report.name }),
+      actionLabel: tc('delete'),
+      cancelLabel: tc('cancel'),
       variant: 'destructive',
       onConfirm: async () => {
         try {
@@ -49,7 +54,7 @@ function ReportsListPage() {
 
           await invalidate('reports')
         } catch (error) {
-          handleError(error, { title: 'Failed to delete report' })
+          handleError(error, { title: t('deleteReportFailed') })
         }
       },
     })
@@ -67,12 +72,12 @@ function ReportsListPage() {
   )
 
   const itemTypeLabels: Record<string, string> = {
-    Part: 'Parts',
-    Document: 'Documents',
-    ChangeOrder: 'Change Orders',
-    Project: 'Projects',
-    Requirement: 'Requirements',
-    Task: 'Tasks',
+    Part: t('itemTypePart'),
+    Document: t('itemTypeDocument'),
+    ChangeOrder: t('itemTypeChangeOrder'),
+    Project: t('itemTypeProject'),
+    Requirement: t('itemTypeRequirement'),
+    Task: t('itemTypeTask'),
   }
 
   return (
@@ -80,15 +85,13 @@ function ReportsListPage() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-semibold text-fg">Reports</h1>
-          <p className="text-sm text-fg-muted mt-0.5">
-            Create and manage custom reports
-          </p>
+          <h1 className="text-xl font-semibold text-fg">{t('title')}</h1>
+          <p className="text-sm text-fg-muted mt-0.5">{t('subtitle')}</p>
         </div>
         <Link to="/reports/new">
           <Button>
             <Plus className="h-4 w-4 mr-2" />
-            Create Report
+            {t('createReport')}
           </Button>
         </Link>
       </div>
@@ -97,13 +100,13 @@ function ReportsListPage() {
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         <Card>
           <CardHeader className="pb-3">
-            <CardDescription>Total Reports</CardDescription>
+            <CardDescription>{t('totalReports')}</CardDescription>
             <CardTitle className="text-3xl">{reports.length}</CardTitle>
           </CardHeader>
         </Card>
         <Card>
           <CardHeader className="pb-3">
-            <CardDescription>Public Reports</CardDescription>
+            <CardDescription>{t('publicReports')}</CardDescription>
             <CardTitle className="text-3xl">
               {reports.filter((r) => r.isPublic).length}
             </CardTitle>
@@ -111,7 +114,7 @@ function ReportsListPage() {
         </Card>
         <Card>
           <CardHeader className="pb-3">
-            <CardDescription>Private Reports</CardDescription>
+            <CardDescription>{t('privateReports')}</CardDescription>
             <CardTitle className="text-3xl">
               {reports.filter((r) => !r.isPublic).length}
             </CardTitle>
@@ -119,7 +122,7 @@ function ReportsListPage() {
         </Card>
         <Card>
           <CardHeader className="pb-3">
-            <CardDescription>Item Types</CardDescription>
+            <CardDescription>{t('itemTypes')}</CardDescription>
             <CardTitle className="text-3xl">
               {Object.keys(reportsByType).length}
             </CardTitle>
@@ -134,16 +137,16 @@ function ReportsListPage() {
             <div className="text-center">
               <BarChart3 className="mx-auto h-12 w-12 text-fg-subtle" />
               <h3 className="mt-4 text-lg font-medium text-fg">
-                No reports yet
+                {t('noReportsYet')}
               </h3>
               <p className="mt-2 text-sm text-fg-muted">
-                Get started by creating your first report.
+                {t('noReportsDescription')}
               </p>
               <div className="mt-6">
                 <Link to="/reports/new">
                   <Button>
                     <Plus className="h-4 w-4 mr-2" />
-                    Create Report
+                    {t('createReport')}
                   </Button>
                 </Link>
               </div>
@@ -155,11 +158,12 @@ function ReportsListPage() {
           <Card key={itemType}>
             <CardHeader>
               <CardTitle>
-                {itemTypeLabels[itemType] || itemType} Reports
+                {t('reportsForType', {
+                  type: itemTypeLabels[itemType] || itemType,
+                })}
               </CardTitle>
               <CardDescription>
-                {typeReports.length}{' '}
-                {typeReports.length === 1 ? 'report' : 'reports'}
+                {t('reportCount', { count: typeReports.length })}
               </CardDescription>
             </CardHeader>
             <CardContent>

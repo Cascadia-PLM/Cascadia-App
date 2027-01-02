@@ -2,7 +2,8 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { CheckCircle2, Circle, Loader2 } from 'lucide-react'
-import { strings } from '../strings'
+import { useTranslation } from 'react-i18next'
+import { setup_i18n_namespace } from '../setup.i18n'
 import type { SetupProgressState } from '../hooks/useSetupStatus'
 import type { WizardStepInfo } from '../hooks/useSetupProgress'
 import { Button, Card, CardContent } from '@/components/ui'
@@ -21,6 +22,7 @@ export function SummaryStep({
   onFinish,
   finishing,
 }: SummaryStepProps) {
+  const { t } = useTranslation(setup_i18n_namespace)
   const items = steps.flatMap((step) =>
     step.progressKey === null
       ? []
@@ -29,12 +31,8 @@ export function SummaryStep({
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-2xl font-semibold text-fg">
-          {strings.steps.summary.title}
-        </h2>
-        <p className="text-sm text-fg-secondary">
-          {strings.steps.summary.description}
-        </p>
+        <h2 className="text-2xl font-semibold text-fg">{t('summaryTitle')}</h2>
+        <p className="text-sm text-fg-secondary">{t('summaryDescription')}</p>
       </div>
 
       <Card>
@@ -51,7 +49,7 @@ export function SummaryStep({
                   )}
                   <span className="text-sm text-fg">{item.label}</span>
                   <span className="text-xs text-fg-muted ml-auto">
-                    {done ? 'Done' : 'Skipped'}
+                    {done ? t('done') : t('skipped')}
                   </span>
                 </li>
               )
@@ -63,7 +61,7 @@ export function SummaryStep({
       <div>
         <Button onClick={onFinish} disabled={finishing}>
           {finishing ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
-          {finishing ? strings.actions.saving : strings.actions.finish}
+          {finishing ? t('saving') : t('finish')}
         </Button>
       </div>
     </div>

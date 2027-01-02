@@ -3,10 +3,12 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { Check, ChevronsUpDown } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { Button } from './Button'
 import { Input } from './Input'
 import { Popover, PopoverContent, PopoverTrigger } from './Popover'
 import { useFormFieldControl } from './FormField'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { cn } from '@/utils'
 
 export interface SearchableSelectOption {
@@ -33,13 +35,17 @@ export function SearchableSelect({
   value,
   onValueChange,
   options,
-  placeholder = 'Select...',
-  searchPlaceholder = 'Search...',
-  emptyMessage = 'No results found.',
+  placeholder,
+  searchPlaceholder,
+  emptyMessage,
   className,
   'aria-labelledby': labelledBy,
   'aria-label': ariaLabel,
 }: SearchableSelectProps) {
+  const { t } = useTranslation(common_i18n_namespace)
+  const resolvedPlaceholder = placeholder ?? t('select')
+  const resolvedSearchPlaceholder = searchPlaceholder ?? t('searchPlaceholder')
+  const resolvedEmptyMessage = emptyMessage ?? t('noResultsFound')
   // Inside a FormField the trigger is the control its label points at. A
   // combobox is not named by its content, so outside one the caller has to
   // name it.
@@ -91,7 +97,9 @@ export function SearchableSelect({
             className,
           )}
         >
-          <span className="truncate">{selectedLabel ?? placeholder}</span>
+          <span className="truncate">
+            {selectedLabel ?? resolvedPlaceholder}
+          </span>
           <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
         </Button>
       </PopoverTrigger>
@@ -102,7 +110,7 @@ export function SearchableSelect({
         <div className="p-2">
           <Input
             ref={inputRef}
-            placeholder={searchPlaceholder}
+            placeholder={resolvedSearchPlaceholder}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="h-8"
@@ -110,7 +118,9 @@ export function SearchableSelect({
         </div>
         <div className="max-h-60 overflow-y-auto px-1 pb-1">
           {filtered.length === 0 && (
-            <p className="px-3 py-2 text-sm text-fg-muted">{emptyMessage}</p>
+            <p className="px-3 py-2 text-sm text-fg-muted">
+              {resolvedEmptyMessage}
+            </p>
           )}
           {[...groups.entries()].map(([group, items]) => (
             <div key={group}>

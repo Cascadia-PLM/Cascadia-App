@@ -4,6 +4,7 @@
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   ArrowLeft,
   Box,
@@ -14,11 +15,14 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
+import { programDetail_i18n_namespace } from './program-detail.i18n'
+import type { ProgramDetailMessageKey } from './program-detail.i18n'
 import type {
   CreateProgramInput,
   Program,
 } from '@cascadia/commons/types/program'
 import type { Design } from '@cascadia/commons/types/design'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { PageContainer } from '@/components/layout'
 import { ProgramHistoryGraphView } from '@/components/programs/ProgramHistoryGraphView'
 import { ProgramModelViewer } from '@/components/programs/ProgramModelViewer'
@@ -47,7 +51,7 @@ import {
   ViewEditBadge,
   ViewEditText,
   ViewEditTextarea,
-} from '@/components/ui/view-edit-field'
+} from '@/components/ui/ViewEditField'
 import {
   AttributesEditor,
   formatAttributeValue,
@@ -71,12 +75,35 @@ export const Route = createFileRoute('/programs/$id')({
   },
 })
 
-const statusOptions = [
-  { value: 'Active', label: 'Active' },
-  { value: 'On Hold', label: 'On Hold' },
-  { value: 'Completed', label: 'Completed' },
-  { value: 'Cancelled', label: 'Cancelled' },
+const STATUS_LABEL_KEYS: Record<string, ProgramDetailMessageKey> = {
+  Active: 'statusActive',
+  'On Hold': 'statusOnHold',
+  Completed: 'statusCompleted',
+  Cancelled: 'statusCancelled',
+}
+
+const STATUS_OPTION_KEYS: Array<{
+  value: string
+  labelKey: ProgramDetailMessageKey
+}> = [
+  { value: 'Active', labelKey: 'statusActive' },
+  { value: 'On Hold', labelKey: 'statusOnHold' },
+  { value: 'Completed', labelKey: 'statusCompleted' },
+  { value: 'Cancelled', labelKey: 'statusCancelled' },
 ]
+
+const DESIGN_TYPE_LABEL_KEYS: Record<string, ProgramDetailMessageKey> = {
+  Engineering: 'designTypeEngineering',
+  Library: 'designTypeLibrary',
+  Family: 'designTypeFamily',
+}
+
+const ROLE_LABEL_KEYS: Record<string, ProgramDetailMessageKey> = {
+  admin: 'roleAdmin',
+  lead: 'roleLead',
+  engineer: 'roleEngineer',
+  viewer: 'roleViewer',
+}
 
 function statusVariant(
   value: string,
@@ -119,6 +146,12 @@ function ProgramDetail({
   const { confirm } = useAlertDialog()
   const { handleError, showSuccess } = useErrorHandler()
   const invalidate = useInvalidateResources()
+  const { t } = useTranslation(programDetail_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
+  const statusOptions = STATUS_OPTION_KEYS.map((option) => ({
+    value: option.value,
+    label: t(option.labelKey),
+  }))
 
   const [isEditing, setIsEditing] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -173,12 +206,12 @@ function ProgramDetail({
 
       setIsEditing(false)
       showSuccess(
-        'Program updated',
-        `${data.code} has been updated successfully`,
+        t('programUpdated'),
+        t('programUpdatedDescription', { code: data.code }),
       )
       await invalidate('programs')
     } catch (error) {
-      handleError(error, { title: 'Failed to update program' })
+      handleError(error, { title: t('failedToUpdateProgram') })
     } finally {
       setIsSubmitting(false)
     }
@@ -186,10 +219,10 @@ function ProgramDetail({
 
   const handleDelete = () => {
     confirm({
-      title: 'Delete Program',
+      title: t('deleteProgram'),
       description: deleteProgramWarning(program.code),
-      actionLabel: 'Delete',
-      cancelLabel: 'Cancel',
+      actionLabel: tc('delete'),
+      cancelLabel: tc('cancel'),
       variant: 'destructive',
       onConfirm: async () => {
         try {
@@ -197,11 +230,14 @@ function ProgramDetail({
             method: 'DELETE',
           })
 
-          showSuccess('Program deleted', `${program.code} has been deleted`)
+          showSuccess(
+            t('programDeleted'),
+            t('programDeletedDescription', { code: program.code }),
+          )
           await invalidate('programs')
           navigate({ to: '/programs' })
         } catch (error) {
-          handleError(error, { title: 'Failed to delete program' })
+          handleError(error, { title: t('failedToDeleteProgram') })
         }
       },
     })
@@ -213,7 +249,7 @@ function ProgramDetail({
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-4">
           <Link to="/programs">
-            <Button aria-label="Back" variant="outline" size="icon">
+            <Button aria-label={tc('back')} variant="outline" size="icon">
               <ArrowLeft className="h-4 w-4" />
             </Button>
           </Link>
@@ -224,7 +260,7 @@ function ProgramDetail({
                 className="text-base"
                 variant={statusVariant(program.status)}
               >
-                {program.status}
+                {t(STATUS_LABEL_KEYS[program.status] ?? 'statusActive')}
               </Badge>
             </div>
             <p className="text-fg-secondary mt-1">{program.name}</p>
@@ -236,22 +272,22 @@ function ProgramDetail({
             <>
               <Button variant="outline" onClick={handleCancelEdit}>
                 <X className="h-4 w-4 mr-2" />
-                Cancel
+                {tc('cancel')}
               </Button>
               <Button onClick={handleSave} disabled={isSubmitting}>
                 <Save className="h-4 w-4 mr-2" />
-                {isSubmitting ? 'Saving...' : 'Save'}
+                {isSubmitting ? tc('saving') : tc('save')}
               </Button>
             </>
           ) : (
             <>
               <Button variant="outline" onClick={handleEdit}>
                 <Edit className="h-4 w-4 mr-2" />
-                Edit
+                {tc('edit')}
               </Button>
               <Button variant="destructive" onClick={handleDelete}>
                 <Trash2 className="h-4 w-4 mr-2" />
-                Delete
+                {tc('delete')}
               </Button>
             </>
           )}
@@ -260,8 +296,8 @@ function ProgramDetail({
 
       <Tabs defaultValue="overview">
         <TabsList>
-          <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="team">Team</TabsTrigger>
+          <TabsTrigger value="overview">{tc('overview')}</TabsTrigger>
+          <TabsTrigger value="team">{t('team')}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="team">
@@ -276,15 +312,13 @@ function ProgramDetail({
               {/* Overview */}
               <Card>
                 <CardHeader>
-                  <CardTitle>Overview</CardTitle>
-                  <CardDescription>
-                    Program details and metadata
-                  </CardDescription>
+                  <CardTitle>{tc('overview')}</CardTitle>
+                  <CardDescription>{t('overviewDescription')}</CardDescription>
                 </CardHeader>
                 <CardContent>
                   <FieldList className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <ViewEditText
-                      label="Program Code"
+                      label={t('programCode')}
                       value={isEditing ? editProgram.code : program.code}
                       onChange={(v) => updateField('code', v)}
                       isEditing={isEditing}
@@ -292,7 +326,7 @@ function ProgramDetail({
                     />
 
                     <ViewEditText
-                      label="Name"
+                      label={tc('name')}
                       value={isEditing ? editProgram.name : program.name}
                       onChange={(v) => updateField('name', v)}
                       isEditing={isEditing}
@@ -300,7 +334,7 @@ function ProgramDetail({
                     />
 
                     <ViewEditBadge
-                      label="Status"
+                      label={tc('status')}
                       value={isEditing ? editProgram.status : program.status}
                       onChange={(v) => updateField('status', v)}
                       isEditing={isEditing}
@@ -309,7 +343,7 @@ function ProgramDetail({
                     />
 
                     <ViewEditText
-                      label="Customer"
+                      label={t('customer')}
                       value={
                         isEditing ? editProgram.customer : program.customer
                       }
@@ -318,7 +352,7 @@ function ProgramDetail({
                     />
 
                     <ViewEditText
-                      label="Contract Number"
+                      label={t('contractNumber')}
                       value={
                         isEditing
                           ? editProgram.contractNumber
@@ -329,7 +363,7 @@ function ProgramDetail({
                     />
 
                     <ViewEditText
-                      label="Start Date"
+                      label={t('startDate')}
                       value={
                         isEditing
                           ? toDateInputValue(editProgram.startDate)
@@ -343,7 +377,7 @@ function ProgramDetail({
                     />
 
                     <ViewEditText
-                      label="Target End Date"
+                      label={t('targetEndDate')}
                       value={
                         isEditing
                           ? toDateInputValue(editProgram.targetEndDate)
@@ -359,7 +393,7 @@ function ProgramDetail({
                     />
 
                     <ViewEditTextarea
-                      label="Description"
+                      label={tc('description')}
                       value={
                         isEditing
                           ? editProgram.description
@@ -386,11 +420,10 @@ function ProgramDetail({
                 <CardHeader>
                   <div className="flex items-center gap-2">
                     <GitBranch className="h-5 w-5 text-fg-subtle" />
-                    <CardTitle>Program Graph</CardTitle>
+                    <CardTitle>{t('programGraph')}</CardTitle>
                   </div>
                   <CardDescription>
-                    Drill down from this program to its designs, their items,
-                    and everything connected to them
+                    {t('programGraphDescription')}
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
@@ -408,10 +441,10 @@ function ProgramDetail({
                   <CardHeader>
                     <div className="flex items-center gap-2">
                       <GitBranch className="h-5 w-5 text-fg-subtle" />
-                      <CardTitle>Change History</CardTitle>
+                      <CardTitle>{t('changeHistory')}</CardTitle>
                     </div>
                     <CardDescription>
-                      Timeline of changes across all designs in this program
+                      {t('changeHistoryDescription')}
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="p-0">
@@ -427,17 +460,15 @@ function ProgramDetail({
               <Card>
                 <CardHeader className="flex flex-row items-center justify-between">
                   <div>
-                    <CardTitle>Designs</CardTitle>
+                    <CardTitle>{t('designsTitle')}</CardTitle>
                     <CardDescription>
-                      {designs.length}{' '}
-                      {designs.length === 1 ? 'design' : 'designs'} in this
-                      program
+                      {t('designCount', { count: designs.length })}
                     </CardDescription>
                   </div>
                   <Link to="/designs" search={{ programId: program.id }}>
                     <Button variant="outline" size="sm">
                       <Plus className="h-4 w-4 mr-2" />
-                      Add Design
+                      {t('addDesign')}
                     </Button>
                   </Link>
                 </CardHeader>
@@ -469,15 +500,17 @@ function ProgramDetail({
                                 : 'default'
                             }
                           >
-                            {design.designType}
+                            {t(
+                              DESIGN_TYPE_LABEL_KEYS[design.designType] ??
+                                'designTypeEngineering',
+                            )}
                           </Badge>
                         </Link>
                       ))}
                     </div>
                   ) : (
                     <div className="text-center py-8 text-fg-muted">
-                      No designs in this program yet. Click "Add Design" to
-                      create one.
+                      {t('noDesigns', { action: t('addDesign') })}
                     </div>
                   )}
                 </CardContent>
@@ -501,7 +534,7 @@ function ProgramDetail({
                   >
                     <CardHeader className="pb-3">
                       <CollapsibleTrigger className="flex items-center justify-between w-full hover:opacity-70">
-                        <CardTitle>Custom Attributes</CardTitle>
+                        <CardTitle>{tc('customAttributes')}</CardTitle>
                       </CollapsibleTrigger>
                     </CardHeader>
                     <CollapsibleContent>
@@ -523,7 +556,7 @@ function ProgramDetail({
                           </FieldList>
                         ) : (
                           <p className="text-sm text-fg-muted">
-                            No custom attributes defined.
+                            {tc('noCustomAttributes')}
                           </p>
                         )}
                       </CardContent>
@@ -537,14 +570,14 @@ function ProgramDetail({
                 <Card>
                   <CardHeader>
                     <CollapsibleTrigger className="hover:opacity-70">
-                      <CardTitle>Metadata</CardTitle>
+                      <CardTitle>{tc('metadata')}</CardTitle>
                     </CollapsibleTrigger>
                   </CardHeader>
                   <CollapsibleContent>
                     <CardContent className="space-y-3">
                       <div className="space-y-1">
                         <dt className="text-sm font-medium text-fg-muted">
-                          Created
+                          {tc('created')}
                         </dt>
                         <dd className="text-fg">
                           {new Date(program.createdAt).toLocaleDateString()}
@@ -553,7 +586,7 @@ function ProgramDetail({
 
                       <div className="space-y-1">
                         <dt className="text-sm font-medium text-fg-muted">
-                          Last Modified
+                          {tc('lastModified')}
                         </dt>
                         <dd className="text-fg">
                           {new Date(program.updatedAt).toLocaleDateString()}
@@ -562,7 +595,7 @@ function ProgramDetail({
 
                       <div className="space-y-1">
                         <dt className="text-sm font-medium text-fg-muted">
-                          Program ID
+                          {t('programId')}
                         </dt>
                         <dd className="text-sm font-mono text-fg-secondary">
                           {program.id}
@@ -572,10 +605,15 @@ function ProgramDetail({
                       {program.userRole && (
                         <div className="space-y-1">
                           <dt className="text-sm font-medium text-fg-muted">
-                            Your Role
+                            {t('yourRole')}
                           </dt>
                           <dd>
-                            <Badge variant="outline">{program.userRole}</Badge>
+                            <Badge variant="outline">
+                              {t(
+                                ROLE_LABEL_KEYS[program.userRole] ??
+                                  'roleViewer',
+                              )}
+                            </Badge>
                           </dd>
                         </div>
                       )}

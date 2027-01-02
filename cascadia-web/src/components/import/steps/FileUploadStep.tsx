@@ -3,6 +3,7 @@
 
 import { useRef, useState } from 'react'
 import { AlertCircle, Download, FileSpreadsheet, Upload, X } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import {
   ACCEPTED_EXTENSIONS,
   MAX_FILE_SIZE,
@@ -11,6 +12,7 @@ import {
   getImportConfig,
   parseFile,
 } from '@cascadia/commons/import'
+import { fileUploadStep_i18n_namespace } from './FileUploadStep.i18n'
 import type { ChangeEvent, DragEvent } from 'react'
 import type {
   ColumnMapping,
@@ -21,6 +23,7 @@ import { Badge, Button } from '@/components/ui'
 import { cn } from '@/utils'
 import { apiErrorFromResponse } from '@/api/client'
 import { downloadBlob } from '@/utils/download'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   Table,
   TableBody,
@@ -46,6 +49,8 @@ export function FileUploadStep({
   onChange,
   onClear,
 }: FileUploadStepProps) {
+  const { t } = useTranslation(fileUploadStep_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const config = getImportConfig(itemType)
   const [isDragging, setIsDragging] = useState(false)
   const [isProcessing, setIsProcessing] = useState(false)
@@ -99,9 +104,7 @@ export function FileUploadStep({
       if (err instanceof ParseError) {
         setError(err.message)
       } else {
-        setError(
-          'Failed to parse file. Please ensure it is a valid Excel or CSV file.',
-        )
+        setError(t('parseFailed'))
       }
     } finally {
       setIsProcessing(false)
@@ -120,10 +123,7 @@ export function FileUploadStep({
       const templatePath = `/api/v1/import/templates/${config.pluralLabel.toLowerCase()}`
       const response = await fetch(templatePath)
       if (!response.ok) {
-        throw await apiErrorFromResponse(
-          response,
-          'Failed to download template',
-        )
+        throw await apiErrorFromResponse(response, t('downloadTemplateFailed'))
       }
 
       downloadBlob(
@@ -131,7 +131,7 @@ export function FileUploadStep({
         `${config.pluralLabel.toLowerCase()}-import-template.csv`,
       )
     } catch {
-      setError('Failed to download template')
+      setError(t('downloadTemplateFailed'))
     }
   }
 
@@ -147,10 +147,12 @@ export function FileUploadStep({
     <div className="space-y-6">
       <div className="text-center mb-8">
         <h3 className="text-lg font-semibold text-fg">
-          Upload your {config.pluralLabel.toLowerCase()} file
+          {t('uploadHeading', {
+            itemType: config.pluralLabel.toLowerCase(),
+          })}
         </h3>
         <p className="text-sm text-fg-secondary mt-1">
-          Excel (.xlsx) or CSV files are supported, with any number of rows.
+          {t('uploadSubheading')}
         </p>
       </div>
 
@@ -163,7 +165,7 @@ export function FileUploadStep({
           className="text-accent-fg"
         >
           <Download className="h-4 w-4 mr-2" />
-          Download Template
+          {t('downloadTemplate')}
         </Button>
       </div>
 
@@ -186,17 +188,21 @@ export function FileUploadStep({
           {isProcessing ? (
             <>
               <div className="w-12 h-12 mx-auto mb-4 animate-spin rounded-full border-4 border-border-strong border-t-accent" />
-              <p className="text-lg font-medium text-fg">Processing file...</p>
+              <p className="text-lg font-medium text-fg">
+                {t('processingFile')}
+              </p>
             </>
           ) : (
             <>
               <Upload className="w-12 h-12 mx-auto mb-4 text-fg-subtle" />
               <p className="text-lg font-medium text-fg mb-2">
-                Drop your file here or click to browse
+                {t('dropHint')}
               </p>
               <p className="text-sm text-fg-secondary">
-                Supported: {ACCEPTED_EXTENSIONS.join(', ')} | Max size:{' '}
-                {formatFileSize(MAX_FILE_SIZE)}
+                {t('supported', {
+                  extensions: ACCEPTED_EXTENSIONS.join(', '),
+                  size: formatFileSize(MAX_FILE_SIZE),
+                })}
               </p>
             </>
           )}
@@ -220,15 +226,15 @@ export function FileUploadStep({
               <div className="flex items-center gap-3 mt-2">
                 <Badge variant="outline">{value.fileType.toUpperCase()}</Badge>
                 <span className="text-sm text-fg-secondary">
-                  {value.totalRows} rows
+                  {tc('rowsCount', { count: value.totalRows })}
                 </span>
                 <span className="text-sm text-fg-secondary">
-                  {value.headers.length} columns
+                  {tc('columnsCount', { count: value.headers.length })}
                 </span>
               </div>
             </div>
             <Button
-              aria-label="Remove"
+              aria-label={tc('remove')}
               variant="ghost"
               size="icon"
               onClick={() => {
@@ -243,7 +249,7 @@ export function FileUploadStep({
           {/* Preview of first few rows */}
           <div className="mt-4 overflow-x-auto">
             <div className="text-sm font-medium text-fg-secondary mb-2">
-              Preview (first 3 rows):
+              {t('previewFirstRows')}
             </div>
             <Table>
               <TableHeader>
@@ -252,7 +258,9 @@ export function FileUploadStep({
                     <TableHead key={i}>{header}</TableHead>
                   ))}
                   {value.headers.length > 6 && (
-                    <TableHead>+{value.headers.length - 6} more</TableHead>
+                    <TableHead>
+                      {t('moreColumns', { count: value.headers.length - 6 })}
+                    </TableHead>
                   )}
                 </TableRow>
               </TableHeader>
@@ -283,7 +291,7 @@ export function FileUploadStep({
             <AlertCircle className="h-5 w-5 text-danger-fg mt-0.5" />
             <div>
               <p className="font-medium text-danger-fg">
-                Error processing file
+                {t('errorProcessing')}
               </p>
               <p className="text-sm text-danger-fg">{error}</p>
             </div>

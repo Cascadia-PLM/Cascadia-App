@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
+import { useTranslation } from 'react-i18next'
+import { partDetailSidebar_i18n_namespace } from './PartDetailSidebar.i18n'
 import type { Part } from '@cascadia/commons/items/types/part'
 import type { VersionContext } from '@/hooks/useVersionContext'
 import type { CADViewerState } from './useCADViewerState'
@@ -21,6 +23,7 @@ import {
   ViewEditStatic,
 } from '@/components/ui'
 import { sortedAttributeEntries } from '@/utils/attribute-order'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 /**
  * The right-hand column of a part's Details tab: custom attributes, the file
@@ -61,6 +64,8 @@ export function PartDetailSidebar({
   onUploaded: () => void
   onUploadError: (error: unknown) => void
 }) {
+  const { t } = useTranslation(partDetailSidebar_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const branchId = context.type === 'branch' ? context.branchId : undefined
 
   return (
@@ -81,7 +86,7 @@ export function PartDetailSidebar({
           >
             <CardHeader className="pb-3">
               <CollapsibleTrigger className="hover:opacity-70">
-                <CardTitle>Custom Attributes</CardTitle>
+                <CardTitle>{tc('customAttributes')}</CardTitle>
               </CollapsibleTrigger>
             </CardHeader>
             <CollapsibleContent>
@@ -103,7 +108,7 @@ export function PartDetailSidebar({
                   </FieldList>
                 ) : (
                   <p className="text-sm text-fg-muted">
-                    No custom attributes defined.
+                    {tc('noCustomAttributes')}
                   </p>
                 )}
               </CardContent>
@@ -115,7 +120,7 @@ export function PartDetailSidebar({
       {!isCreateMode && part.id && (
         <Card>
           <CardHeader>
-            <CardTitle>Files</CardTitle>
+            <CardTitle>{tc('files')}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <FileUploadZone
@@ -145,14 +150,14 @@ export function PartDetailSidebar({
         <Card>
           <CardHeader>
             <CollapsibleTrigger className="hover:opacity-70">
-              <CardTitle>Metadata</CardTitle>
+              <CardTitle>{tc('metadata')}</CardTitle>
             </CollapsibleTrigger>
           </CardHeader>
           <CollapsibleContent>
             <CardContent>
               <FieldList className="space-y-3">
                 <ViewEditStatic
-                  label="Created"
+                  label={tc('created')}
                   value={
                     part.createdAt
                       ? new Date(part.createdAt).toLocaleDateString()
@@ -160,7 +165,7 @@ export function PartDetailSidebar({
                   }
                 />
                 <ViewEditStatic
-                  label="Last Modified"
+                  label={tc('lastModified')}
                   value={
                     part.modifiedAt
                       ? new Date(part.modifiedAt).toLocaleDateString()
@@ -170,11 +175,11 @@ export function PartDetailSidebar({
                 {!isCreateMode && (
                   <>
                     <ViewEditStatic
-                      label="Master ID"
+                      label={tc('masterId')}
                       value={part.masterId}
                       mono
                     />
-                    <ViewEditStatic label="Part ID" value={part.id} mono />
+                    <ViewEditStatic label={t('partId')} value={part.id} mono />
                   </>
                 )}
               </FieldList>

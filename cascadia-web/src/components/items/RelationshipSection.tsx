@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
+import { useTranslation } from 'react-i18next'
 
 import { useCallback, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronDown, ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react'
+import { relationshipSection_i18n_namespace } from './RelationshipSection.i18n'
 import { AddRelationshipDialog } from './AddRelationshipDialog'
 import { EditRelationshipDialog } from './EditRelationshipDialog'
 import { NewRelationshipTypeDialog } from './NewRelationshipTypeDialog'
@@ -13,6 +15,7 @@ import type {
   SuspectReason,
   SuspectReasonLabels,
 } from '@/components/items/suspect-links'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { Badge } from '@/components/ui/Badge'
@@ -60,9 +63,11 @@ interface Relationship {
 }
 
 // On this panel the link runs this item → the target.
-const SUSPECT_REASON_LABELS: SuspectReasonLabels = {
-  source_revised: 'this item revised since the link was affirmed',
-  target_revised: 'the target revised since the link was affirmed',
+function suspectReasonLabels(t: (key: string) => string): SuspectReasonLabels {
+  return {
+    source_revised: t('sourceRevised'),
+    target_revised: t('targetRevised'),
+  }
 }
 
 /** Whether a group of edges carries trace flags at all. */
@@ -90,6 +95,8 @@ export function RelationshipSection({
   branchId,
   readOnly = false,
 }: RelationshipSectionProps) {
+  const { t } = useTranslation(relationshipSection_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { confirm } = useAlertDialog()
   const { handleError } = useErrorHandler()
   const invalidate = useInvalidateResources()
@@ -145,10 +152,10 @@ export function RelationshipSection({
 
   const handleRemoveRelationship = (relationshipId: string) => {
     confirm({
-      title: 'Remove Relationship',
-      description: 'Are you sure you want to remove this relationship?',
-      actionLabel: 'Remove',
-      cancelLabel: 'Cancel',
+      title: t('removeTitle'),
+      description: t('removeDescription'),
+      actionLabel: tc('remove'),
+      cancelLabel: tc('cancel'),
       variant: 'destructive',
       onConfirm: async () => {
         try {
@@ -157,7 +164,7 @@ export function RelationshipSection({
           })
           await invalidate('relationships')
         } catch (error) {
-          handleError(error, { title: 'Failed to remove relationship' })
+          handleError(error, { title: t('removeFailed') })
         }
       },
     })
@@ -196,19 +203,19 @@ export function RelationshipSection({
         <>
           <ContextMenuItem onClick={() => setEditingRelationship(row.original)}>
             <Pencil className="mr-2 h-4 w-4" />
-            Edit
+            {tc('edit')}
           </ContextMenuItem>
           <ContextMenuItem
             onClick={() => handleRemoveRelationship(row.original.id)}
             className="text-danger-fg focus:text-danger-fg"
           >
             <Trash2 className="mr-2 h-4 w-4" />
-            Remove
+            {tc('remove')}
           </ContextMenuItem>
         </>
       )
     },
-    [readOnly],
+    [readOnly, handleRemoveRelationship, t],
   )
 
   // Define columns for the DataGrid
@@ -216,7 +223,7 @@ export function RelationshipSection({
     () => [
       {
         id: 'findNumber',
-        header: 'Find #',
+        header: t('findNumber'),
         accessorFn: (row) => row.findNumber,
         enableSorting: true,
         enableFiltering: true,
@@ -229,12 +236,12 @@ export function RelationshipSection({
       },
       {
         id: 'itemNumber',
-        header: 'Item Number',
+        header: t('itemNumber'),
         accessorFn: (row) => row.targetItem.itemNumber,
         enableSorting: true,
         enableFiltering: true,
         filterType: 'text' as const,
-        filterPlaceholder: 'Filter item number...',
+        filterPlaceholder: t('filterItemNumber'),
         cell: ({ row }) => {
           const rel = row.original
           return (
@@ -251,7 +258,7 @@ export function RelationshipSection({
       },
       {
         id: 'revision',
-        header: 'Rev',
+        header: t('revision'),
         accessorFn: (row) => row.targetItem.revision,
         enableSorting: true,
         enableFiltering: false,
@@ -264,12 +271,12 @@ export function RelationshipSection({
       },
       {
         id: 'name',
-        header: 'Name',
+        header: tc('name'),
         accessorFn: (row) => row.targetItem.name,
         enableSorting: true,
         enableFiltering: true,
         filterType: 'text' as const,
-        filterPlaceholder: 'Filter name...',
+        filterPlaceholder: t('filterName'),
         cell: ({ getValue }) => {
           const value = getValue() as string | null
           return <span className="text-fg-secondary">{value || '-'}</span>
@@ -277,7 +284,7 @@ export function RelationshipSection({
       },
       {
         id: 'itemType',
-        header: 'Type',
+        header: tc('type'),
         accessorFn: (row) => row.targetItem.itemType,
         enableSorting: true,
         enableFiltering: true,
@@ -292,7 +299,7 @@ export function RelationshipSection({
       },
       {
         id: 'state',
-        header: 'State',
+        header: t('state'),
         accessorFn: (row) => row.targetItem.state,
         enableSorting: true,
         enableFiltering: true,
@@ -309,7 +316,7 @@ export function RelationshipSection({
       },
       {
         id: 'quantity',
-        header: 'Qty',
+        header: t('qty'),
         accessorFn: (row) => (row.quantity ? parseFloat(row.quantity) : null),
         enableSorting: true,
         enableFiltering: true,
@@ -322,12 +329,12 @@ export function RelationshipSection({
       },
       {
         id: 'referenceDesignator',
-        header: 'Ref Designator',
+        header: t('refDesignator'),
         accessorFn: (row) => row.referenceDesignator,
         enableSorting: true,
         enableFiltering: true,
         filterType: 'text' as const,
-        filterPlaceholder: 'Filter ref des...',
+        filterPlaceholder: t('filterRefDes'),
         cell: ({ getValue }) => {
           const value = getValue() as string | null
           return (
@@ -339,7 +346,7 @@ export function RelationshipSection({
       },
       {
         id: 'trace',
-        header: 'Trace',
+        header: t('trace'),
         accessorFn: (row) => (row.suspect ? 'suspect' : 'affirmed'),
         enableSorting: true,
         enableFiltering: false,
@@ -351,14 +358,14 @@ export function RelationshipSection({
             <div className="flex items-center gap-2">
               <SuspectBadge
                 reasons={suspectReasons}
-                labels={SUSPECT_REASON_LABELS}
+                labels={suspectReasonLabels((key) => t(key as never))}
               />
               <AffirmButton
                 relationshipId={id}
                 pendingIds={pendingIds}
                 onAffirm={affirm}
                 variant="ghost"
-                title="Record that this claim still holds for the versions its ends now name"
+                title={t('affirmTitle')}
               />
             </div>
           )
@@ -378,7 +385,7 @@ export function RelationshipSection({
                 variant="ghost"
                 size="icon"
                 onClick={() => setEditingRelationship(row.original)}
-                aria-label="Edit relationship"
+                aria-label={t('editRelationship')}
               >
                 <Pencil className="h-4 w-4 text-fg-secondary" />
               </Button>
@@ -387,7 +394,7 @@ export function RelationshipSection({
                 variant="ghost"
                 size="icon"
                 onClick={() => handleRemoveRelationship(row.original.id)}
-                aria-label="Remove relationship"
+                aria-label={t('removeRelationship')}
               >
                 <Trash2 className="h-4 w-4 text-danger-fg" />
               </Button>
@@ -395,7 +402,7 @@ export function RelationshipSection({
           ),
       },
     ],
-    [stateOptions, itemTypeOptions, readOnly, affirm, pendingIds],
+    [stateOptions, itemTypeOptions, readOnly, affirm, pendingIds, t],
   )
 
   // The trace column is for trace claims; a BOM or document group shows the
@@ -409,10 +416,10 @@ export function RelationshipSection({
     return (
       <Card>
         <CardHeader>
-          <CardTitle>Relationships</CardTitle>
+          <CardTitle>{tc('relationships')}</CardTitle>
         </CardHeader>
         <CardContent>
-          <p className="text-sm text-fg-muted">Loading relationships...</p>
+          <p className="text-sm text-fg-muted">{t('loading')}</p>
         </CardContent>
       </Card>
     )
@@ -423,7 +430,7 @@ export function RelationshipSection({
       <Card>
         <CardHeader>
           <div className="flex items-center justify-between">
-            <CardTitle>Relationships</CardTitle>
+            <CardTitle>{tc('relationships')}</CardTitle>
             {!readOnly && (
               <Button
                 type="button"
@@ -432,7 +439,7 @@ export function RelationshipSection({
                 onClick={handleAddNewType}
               >
                 <Plus className="h-4 w-4 mr-1" />
-                New Relationship Type
+                {t('newRelationshipType')}
               </Button>
             )}
           </div>
@@ -440,7 +447,9 @@ export function RelationshipSection({
         <CardContent>
           {Object.keys(groupedRelationships).length === 0 ? (
             <div className="text-center py-6">
-              <p className="text-sm text-fg-muted mb-4">No relationships yet</p>
+              <p className="text-sm text-fg-muted mb-4">
+                {t('noRelationshipsYet')}
+              </p>
               {!readOnly && (
                 <Button
                   type="button"
@@ -449,7 +458,7 @@ export function RelationshipSection({
                   onClick={handleAddNewType}
                 >
                   <Plus className="h-4 w-4 mr-1" />
-                  Add First Relationship
+                  {t('addFirst')}
                 </Button>
               )}
             </div>
@@ -483,7 +492,7 @@ export function RelationshipSection({
                           .map((rel) => rel.id)}
                         pendingIds={pendingIds}
                         onAffirm={affirm}
-                        title="Record that every suspect claim of this type still holds"
+                        title={t('affirmAll')}
                       />
                       {!readOnly && (
                         <Button
@@ -493,7 +502,7 @@ export function RelationshipSection({
                           onClick={() => handleAddToExistingType(type)}
                         >
                           <Plus className="h-4 w-4 mr-1" />
-                          Add
+                          {tc('add')}
                         </Button>
                       )}
                     </div>
@@ -513,8 +522,8 @@ export function RelationshipSection({
                         enableContextMenu
                         getRowUrl={getRowUrl}
                         renderContextMenuItems={renderContextMenuItems}
-                        emptyMessage="No relationships"
-                        emptyDescription="Add items to this relationship type"
+                        emptyMessage={t('emptyMessage')}
+                        emptyDescription={t('emptyDescription')}
                         exportFilename={`relationships-${type.toLowerCase()}`}
                       />
                     </div>

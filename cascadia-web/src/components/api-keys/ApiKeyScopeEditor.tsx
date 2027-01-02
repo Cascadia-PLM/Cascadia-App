@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
+import { useTranslation } from 'react-i18next'
 import {
   PERMISSION_ACTIONS,
   RESOURCE_TYPES,
 } from '@cascadia/commons/auth/permissions'
+import { apiKeyScopeEditor_i18n_namespace } from './ApiKeyScopeEditor.i18n'
 import type {
   PermissionAction,
   ResourceType,
@@ -77,6 +79,7 @@ export function ApiKeyScopeEditor({
   onChange,
   scopableRoles,
 }: ApiKeyScopeEditorProps) {
+  const { t } = useTranslation(apiKeyScopeEditor_i18n_namespace)
   const resourceEnabled = useResourceEnabled()
   const toggleAction = (resource: ResourceType, action: PermissionAction) => {
     const current = value.permissions[resource] ?? []
@@ -116,21 +119,15 @@ export function ApiKeyScopeEditor({
             }
           />
           <div>
-            <Label htmlFor="restrict-roles">Restrict roles</Label>
-            <p className="text-xs text-fg-muted">
-              Roles are checked separately from permissions. Turn this off and
-              the key clears every role gate its owner can — including
-              branch-protection bypass on import.
-            </p>
+            <Label htmlFor="restrict-roles">{t('restrictRoles')}</Label>
+            <p className="text-xs text-fg-muted">{t('rolesHelp')}</p>
           </div>
         </div>
 
         {value.restrictRoles && (
           <div className="pl-11 space-y-2">
             {scopableRoles.length === 0 ? (
-              <p className="text-xs text-fg-muted">
-                The owner holds no roles, so this key clears no role gates.
-              </p>
+              <p className="text-xs text-fg-muted">{t('noRolesOwner')}</p>
             ) : (
               scopableRoles.map((role) => (
                 <label key={role} className="flex items-center gap-2 text-sm">
@@ -151,10 +148,7 @@ export function ApiKeyScopeEditor({
               ))
             )}
             {value.roles.length === 0 && scopableRoles.length > 0 && (
-              <p className="text-xs text-fg-muted">
-                Nothing selected — the key clears no role gates. This is the
-                right default for most integrations.
-              </p>
+              <p className="text-xs text-fg-muted">{t('nothingSelected')}</p>
             )}
           </div>
         )}
@@ -171,11 +165,10 @@ export function ApiKeyScopeEditor({
             }
           />
           <div>
-            <Label htmlFor="restrict-permissions">Restrict permissions</Label>
-            <p className="text-xs text-fg-muted">
-              Off means the key inherits the owner&apos;s full role-derived
-              permissions.
-            </p>
+            <Label htmlFor="restrict-permissions">
+              {t('restrictPermissions')}
+            </Label>
+            <p className="text-xs text-fg-muted">{t('permissionsHelp')}</p>
           </div>
         </div>
 
@@ -184,7 +177,7 @@ export function ApiKeyScopeEditor({
             <Table scrollContainer={false} className="text-xs">
               <TableHeader className="sticky top-0">
                 <TableRow>
-                  <TableHead>Resource</TableHead>
+                  <TableHead>{t('resource')}</TableHead>
                   {PERMISSION_ACTIONS.map((action) => (
                     <TableHead key={action} className="capitalize">
                       {action}
@@ -227,8 +220,7 @@ export function ApiKeyScopeEditor({
         {value.restrictPermissions &&
           Object.keys(value.permissions).length === 0 && (
             <p className="pl-11 text-xs text-warning-fg">
-              No permissions selected — this key can authenticate but will be
-              denied at every permission gate.
+              {t('noPermissionsSelected')}
             </p>
           )}
       </div>

@@ -3,17 +3,20 @@
 
 import { useState } from 'react'
 import { useForm } from '@tanstack/react-form'
+import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
 import {
   DEFAULT_BRANCH_PROTECTION_SCOPE,
   branchProtectionScopeOf,
   branchProtectionScopeSchema,
 } from '@cascadia/commons/types/program'
+import { programForm_i18n_namespace } from './ProgramForm.i18n'
 import type {
   BranchProtectionScope,
   CreateProgramInput,
   Program,
 } from '@cascadia/commons/types/program'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { zodValidator } from '@/form-validation'
 import { useSystemAccess } from '@/hooks/usePermissions'
 import {
@@ -29,22 +32,6 @@ import {
 } from '@/components/ui'
 import { AttributesEditor } from '@/components/items/AttributesEditor'
 
-const programFormSchema = z.object({
-  name: z.string().min(1, 'Name is required').max(200),
-  code: z
-    .string()
-    .min(1, 'Code is required')
-    .max(50)
-    .regex(/^[A-Z0-9-]+$/, 'Code must be uppercase alphanumeric with hyphens'),
-  description: z.string().optional(),
-  contractNumber: z.string().max(100).optional(),
-  customer: z.string().max(200).optional(),
-  startDate: z.string().optional(),
-  targetEndDate: z.string().optional(),
-  status: z.enum(['Active', 'On Hold', 'Completed', 'Cancelled']).optional(),
-  branchProtectionScope: branchProtectionScopeSchema,
-})
-
 interface ProgramFormProps {
   program?: Partial<Program>
   onSubmit: (data: CreateProgramInput) => void | Promise<void>
@@ -58,6 +45,23 @@ export function ProgramForm({
   onCancel,
   isSubmitting,
 }: ProgramFormProps) {
+  const { t } = useTranslation(programForm_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
+  const programFormSchema = z.object({
+    name: z.string().min(1, t('validationNameRequired')).max(200),
+    code: z
+      .string()
+      .min(1, t('validationCodeRequired'))
+      .max(50)
+      .regex(/^[A-Z0-9-]+$/, t('validationCodeFormat')),
+    description: z.string().optional(),
+    contractNumber: z.string().max(100).optional(),
+    customer: z.string().max(200).optional(),
+    startDate: z.string().optional(),
+    targetEndDate: z.string().optional(),
+    status: z.enum(['Active', 'On Hold', 'Completed', 'Cancelled']).optional(),
+    branchProtectionScope: branchProtectionScopeSchema,
+  })
   const [attributes, setAttributes] = useState<Record<string, unknown>>(
     program?.attributes || {},
   )
@@ -128,7 +132,7 @@ export function ProgramForm({
         <form.Field name="name">
           {(field) => (
             <FormField
-              label="Program Name"
+              label={t('programName')}
               required
               error={field.state.meta.errors[0]}
               className="md:col-span-2"
@@ -138,7 +142,7 @@ export function ProgramForm({
                 value={field.state.value}
                 onChange={(e) => field.handleChange(e.target.value)}
                 onBlur={field.handleBlur}
-                placeholder="F-35 Lightning II Program"
+                placeholder={t('programNamePlaceholder')}
                 error={!!field.state.meta.errors.length}
               />
             </FormField>
@@ -149,10 +153,10 @@ export function ProgramForm({
         <form.Field name="code">
           {(field) => (
             <FormField
-              label="Program Code"
+              label={t('programCode')}
               required
               error={field.state.meta.errors[0]}
-              helpText="Unique identifier (uppercase, hyphens allowed)"
+              helpText={t('programCodeHelp')}
             >
               <Input
                 name={field.name}
@@ -161,7 +165,7 @@ export function ProgramForm({
                   field.handleChange(e.target.value.toUpperCase())
                 }
                 onBlur={field.handleBlur}
-                placeholder="F35-PROG"
+                placeholder={t('programCodePlaceholder')}
                 error={!!field.state.meta.errors.length}
               />
             </FormField>
@@ -171,7 +175,7 @@ export function ProgramForm({
         {/* Status */}
         <form.Field name="status">
           {(field) => (
-            <FormField label="Status" error={field.state.meta.errors[0]}>
+            <FormField label={tc('status')} error={field.state.meta.errors[0]}>
               <Select
                 value={field.state.value}
                 onValueChange={(value) =>
@@ -181,13 +185,17 @@ export function ProgramForm({
                 }
               >
                 <SelectTrigger>
-                  <SelectValue placeholder="Select status" />
+                  <SelectValue placeholder={t('selectStatus')} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="Active">Active</SelectItem>
-                  <SelectItem value="On Hold">On Hold</SelectItem>
-                  <SelectItem value="Completed">Completed</SelectItem>
-                  <SelectItem value="Cancelled">Cancelled</SelectItem>
+                  <SelectItem value="Active">{t('statusActive')}</SelectItem>
+                  <SelectItem value="On Hold">{t('statusOnHold')}</SelectItem>
+                  <SelectItem value="Completed">
+                    {t('statusCompleted')}
+                  </SelectItem>
+                  <SelectItem value="Cancelled">
+                    {t('statusCancelled')}
+                  </SelectItem>
                 </SelectContent>
               </Select>
             </FormField>
@@ -198,7 +206,7 @@ export function ProgramForm({
         <form.Field name="description">
           {(field) => (
             <FormField
-              label="Description"
+              label={tc('description')}
               error={field.state.meta.errors[0]}
               className="md:col-span-2"
             >
@@ -207,7 +215,7 @@ export function ProgramForm({
                 value={field.state.value}
                 onChange={(e) => field.handleChange(e.target.value)}
                 onBlur={field.handleBlur}
-                placeholder="Program description..."
+                placeholder={t('programDescriptionPlaceholder')}
                 rows={3}
                 error={!!field.state.meta.errors.length}
               />
@@ -218,13 +226,13 @@ export function ProgramForm({
         {/* Customer */}
         <form.Field name="customer">
           {(field) => (
-            <FormField label="Customer" error={field.state.meta.errors[0]}>
+            <FormField label={t('customer')} error={field.state.meta.errors[0]}>
               <Input
                 name={field.name}
                 value={field.state.value}
                 onChange={(e) => field.handleChange(e.target.value)}
                 onBlur={field.handleBlur}
-                placeholder="U.S. Department of Defense"
+                placeholder={t('customerPlaceholder')}
                 error={!!field.state.meta.errors.length}
               />
             </FormField>
@@ -235,7 +243,7 @@ export function ProgramForm({
         <form.Field name="contractNumber">
           {(field) => (
             <FormField
-              label="Contract Number"
+              label={t('contractNumber')}
               error={field.state.meta.errors[0]}
             >
               <Input
@@ -243,7 +251,7 @@ export function ProgramForm({
                 value={field.state.value}
                 onChange={(e) => field.handleChange(e.target.value)}
                 onBlur={field.handleBlur}
-                placeholder="FA8615-09-C-6000"
+                placeholder={t('contractNumberPlaceholder')}
                 error={!!field.state.meta.errors.length}
               />
             </FormField>
@@ -253,7 +261,10 @@ export function ProgramForm({
         {/* Start Date */}
         <form.Field name="startDate">
           {(field) => (
-            <FormField label="Start Date" error={field.state.meta.errors[0]}>
+            <FormField
+              label={t('startDate')}
+              error={field.state.meta.errors[0]}
+            >
               <Input
                 name={field.name}
                 type="date"
@@ -270,7 +281,7 @@ export function ProgramForm({
         <form.Field name="targetEndDate">
           {(field) => (
             <FormField
-              label="Target End Date"
+              label={t('targetEndDate')}
               error={field.state.meta.errors[0]}
             >
               <Input
@@ -289,11 +300,11 @@ export function ProgramForm({
         <form.Field name="branchProtectionScope">
           {(field) => (
             <FormField
-              label="Branch protection"
+              label={t('branchProtection')}
               helpText={
                 mayChangeScope
-                  ? 'What main protects once a design in this program has released items. "Released items only" still protects everything in the structure beneath a released item.'
-                  : 'What main protects once a design in this program has released items. Changing it requires an administrator.'
+                  ? t('branchProtectionHelp')
+                  : t('branchProtectionHelpAdmin')
               }
               error={field.state.meta.errors[0]}
               className="md:col-span-2"
@@ -306,15 +317,12 @@ export function ProgramForm({
                 disabled={!mayChangeScope}
               >
                 <SelectTrigger>
-                  <SelectValue placeholder="Select protection scope" />
+                  <SelectValue placeholder={t('selectProtectionScope')} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="design">
-                    Whole design (default) — any release protects all items
-                  </SelectItem>
+                  <SelectItem value="design">{t('scopeDesign')}</SelectItem>
                   <SelectItem value="released-items">
-                    Released items only — and everything beneath them in the
-                    structure; other drafts stay editable on main
+                    {t('scopeReleasedItems')}
                   </SelectItem>
                 </SelectContent>
               </Select>
@@ -341,15 +349,15 @@ export function ProgramForm({
             onClick={onCancel}
             disabled={isSubmitting}
           >
-            Cancel
+            {tc('cancel')}
           </Button>
         )}
         <Button type="submit" disabled={isSubmitting}>
           {isSubmitting
-            ? 'Saving...'
+            ? tc('saving')
             : program?.id
-              ? 'Update Program'
-              : 'Create Program'}
+              ? t('updateProgram')
+              : t('createProgram')}
         </Button>
       </div>
     </form>

@@ -10,8 +10,10 @@ import {
   useState,
 } from 'react'
 import { driver } from 'driver.js'
+import { useTranslation } from 'react-i18next'
 import 'driver.js/dist/driver.css'
-import { tourSteps } from './tour-steps'
+import { getTourSteps } from './tour-steps'
+import { tour_i18n_namespace } from './tour.i18n'
 import type { Driver } from 'driver.js'
 import type { ReactNode } from 'react'
 
@@ -34,6 +36,7 @@ export function TourProvider({
   children: ReactNode
   enabled?: boolean
 }) {
+  const { t } = useTranslation(tour_i18n_namespace)
   const [hasCompletedTour, setHasCompletedTour] = useState(true) // Default to true to prevent flash
   const [isTourActive, setIsTourActive] = useState(false)
   const driverRef = useRef<Driver | null>(null)
@@ -78,16 +81,16 @@ export function TourProvider({
     const driverInstance = driver({
       showProgress: true,
       showButtons: ['next', 'previous', 'close'],
-      steps: tourSteps,
+      steps: getTourSteps(),
       popoverClass: 'cascadia-tour-popover',
       overlayColor: 'rgba(0, 0, 0, 0.75)',
       stagePadding: 8,
       stageRadius: 8,
       animate: true,
       allowClose: true,
-      doneBtnText: 'Get Started',
-      nextBtnText: 'Next',
-      prevBtnText: 'Previous',
+      doneBtnText: t('doneButton'),
+      nextBtnText: t('nextButton'),
+      prevBtnText: t('previousButton'),
       onDestroyStarted: () => {
         // Mark tour as completed when user finishes or closes
         if (!dismissingForNavigation.current) {
@@ -106,7 +109,7 @@ export function TourProvider({
     driverRef.current = driverInstance
     setIsTourActive(true)
     driverInstance.drive()
-  }, [enabled, cancelPendingStart])
+  }, [enabled, cancelPendingStart, t])
 
   const startTour = useCallback(() => {
     // If already active, don't start again

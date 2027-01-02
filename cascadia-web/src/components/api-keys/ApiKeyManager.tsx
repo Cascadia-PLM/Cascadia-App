@@ -2,11 +2,13 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { AlertCircle, Plus } from 'lucide-react'
 import { ApiKeyTable } from './ApiKeyTable'
 import { ApiKeyFormDialog } from './ApiKeyFormDialog'
 import { ApiKeySecretDialog } from './ApiKeySecretDialog'
 import { ApiKeyActivityDialog } from './ApiKeyActivityDialog'
+import { apiKeyManager_i18n_namespace } from './ApiKeyManager.i18n'
 import type { AdminApiKeyRecord, ApiKeyRecord } from '@/query'
 import {
   Dialog,
@@ -19,6 +21,7 @@ import {
 import { Button } from '@/components/ui'
 import { useInvalidateResources } from '@/query'
 import { ApiError, apiFetch } from '@/api/client'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 interface ApiKeyManagerProps {
   keys: Array<ApiKeyRecord | AdminApiKeyRecord>
@@ -47,6 +50,8 @@ export function ApiKeyManager({
   showOwner = false,
   createPath,
 }: ApiKeyManagerProps) {
+  const { t } = useTranslation(apiKeyManager_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const invalidate = useInvalidateResources()
 
   const [formOpen, setFormOpen] = useState(false)
@@ -73,7 +78,7 @@ export function ApiKeyManager({
       await refresh()
     } catch (err) {
       setErrorMessage(
-        err instanceof ApiError ? err.message : 'The operation failed',
+        err instanceof ApiError ? err.message : t('operationFailed'),
       )
     } finally {
       setBusyKeyId(null)
@@ -121,7 +126,7 @@ export function ApiKeyManager({
           }}
         >
           <Plus className="w-4 h-4 mr-2" />
-          New key
+          {t('newKey')}
         </Button>
       </div>
 
@@ -182,18 +187,18 @@ export function ApiKeyManager({
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Rotate secret</DialogTitle>
+            <DialogTitle>{t('rotateSecret')}</DialogTitle>
             <DialogDescription>
               {rotateTarget
-                ? `"${rotateTarget.name}" keeps its scope and activity history, but its current secret stops working immediately. Every client using it will fail until updated.`
+                ? t('rotateDescription', { name: rotateTarget.name })
                 : ''}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setRotateTarget(null)}>
-              Cancel
+              {tc('cancel')}
             </Button>
-            <Button onClick={handleRotate}>Rotate secret</Button>
+            <Button onClick={handleRotate}>{t('rotateSecret')}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -207,19 +212,22 @@ export function ApiKeyManager({
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Revoke API key</DialogTitle>
+            <DialogTitle>{t('revokeTitle')}</DialogTitle>
             <DialogDescription>
               {revokeTarget
-                ? `"${revokeTarget.name}" (${revokeTarget.keyPrefix}…) stops working immediately and cannot be re-enabled. To pause a key temporarily, disable it instead.`
+                ? t('revokeDescription', {
+                    name: revokeTarget.name,
+                    prefix: revokeTarget.keyPrefix,
+                  })
                 : ''}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setRevokeTarget(null)}>
-              Cancel
+              {tc('cancel')}
             </Button>
             <Button variant="destructive" onClick={handleRevoke}>
-              Revoke permanently
+              {t('revokePermanently')}
             </Button>
           </DialogFooter>
         </DialogContent>

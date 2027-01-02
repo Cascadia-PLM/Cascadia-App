@@ -2,6 +2,8 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import * as React from 'react'
+import { useTranslation } from 'react-i18next'
+import { viewEditField_i18n_namespace } from './ViewEditField.i18n'
 import { Input } from './Input'
 import { Textarea } from './Textarea'
 import {
@@ -12,6 +14,7 @@ import {
   SelectValue,
 } from './Select'
 import { Badge } from './Badge'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { cn } from '@/utils'
 
 interface BaseFieldProps {
@@ -264,7 +267,7 @@ export function ViewEditSelect({
   onChange,
   isEditing,
   options,
-  placeholder = 'Select...',
+  placeholder,
   emptyText = '-',
   className,
   required,
@@ -273,6 +276,8 @@ export function ViewEditSelect({
   adornment,
   compact = false,
 }: ViewEditSelectProps) {
+  const { t: tc } = useTranslation(common_i18n_namespace)
+  const resolvedPlaceholder = placeholder ?? tc('select')
   const selectedOption = options.find((opt) => opt.value === value)
   const labelId = React.useId()
 
@@ -283,7 +288,7 @@ export function ViewEditSelect({
         aria-labelledby={labelId}
         aria-required={required || undefined}
       >
-        <SelectValue placeholder={placeholder} />
+        <SelectValue placeholder={resolvedPlaceholder} />
       </SelectTrigger>
       <SelectContent>
         {options.map((option) => (
@@ -362,6 +367,7 @@ export function ViewEditNumber({
   required,
   hideLabel,
 }: ViewEditNumberProps) {
+  const { t } = useTranslation(viewEditField_i18n_namespace)
   const displayValue =
     value !== null && value !== undefined && value !== ''
       ? `${value}${unit ? ` ${unit}` : ''}${unitValue ? ` ${unitValue}` : ''}`
@@ -395,7 +401,10 @@ export function ViewEditNumber({
             />
             {unitOptions && onUnitChange ? (
               <Select value={unitValue || ''} onValueChange={onUnitChange}>
-                <SelectTrigger className="w-24" aria-label={`${label} unit`}>
+                <SelectTrigger
+                  className="w-24"
+                  aria-label={t('unit', { label })}
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -445,6 +454,7 @@ export function ViewEditCurrency({
   required,
   hideLabel,
 }: ViewEditCurrencyProps) {
+  const { t } = useTranslation(viewEditField_i18n_namespace)
   const displayValue =
     value !== null && value !== undefined && value !== ''
       ? `${currency} ${parseFloat(String(value)).toFixed(2)}`
@@ -468,7 +478,7 @@ export function ViewEditCurrency({
               <Select value={currency} onValueChange={onCurrencyChange}>
                 <SelectTrigger
                   className="w-24"
-                  aria-label={`${label} currency`}
+                  aria-label={t('currency', { label })}
                 >
                   <SelectValue />
                 </SelectTrigger>
@@ -525,13 +535,15 @@ export function ViewEditBadge({
   isEditing,
   options,
   variant,
-  placeholder = 'Select...',
+  placeholder,
   emptyText = '-',
   readOnly = false,
   className,
   required,
   hideLabel,
 }: ViewEditBadgeProps) {
+  const { t: tc } = useTranslation(common_i18n_namespace)
+  const resolvedPlaceholder = placeholder ?? tc('select')
   const selectedOption = options.find((opt) => opt.value === value)
   const badgeVariant = variant ? variant(value || '') : 'default'
 
@@ -554,7 +566,7 @@ export function ViewEditBadge({
               aria-labelledby={labelId}
               aria-required={required || undefined}
             >
-              <SelectValue placeholder={placeholder} />
+              <SelectValue placeholder={resolvedPlaceholder} />
             </SelectTrigger>
             <SelectContent>
               {options.map((option) => (

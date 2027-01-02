@@ -29,7 +29,11 @@ import {
   Wrench,
 } from 'lucide-react'
 import { ITEM_TYPE_DEFINITIONS } from '@cascadia/commons/items/item-type-definitions'
+import type { ItemTypeTextRef } from '@cascadia/commons/items/types/base'
+import type {} from '@/i18n/bundle'
+import './core-item-types.i18n'
 import type { LucideIcon } from 'lucide-react'
+import { i18n } from '@/i18n'
 
 /**
  * Detail-page base path per item type. Every registered type has a `$id`
@@ -89,17 +93,50 @@ export function getItemTypeIcon(itemType: string): LucideIcon {
   return def ? getItemTypeIconByName(def.icon) : Search
 }
 
-/** Display label for an item type (falls back to the raw type name). */
-export function getItemTypeLabel(itemType: string): string {
-  return ITEM_TYPE_DEFINITIONS[itemType]?.label ?? itemType
+function translateItemTypeText(ref: ItemTypeTextRef, plural = false): string {
+  const ns = ref.ns as never
+  const key = plural ? `${ref.key}_plural` : ref.key
+  const translate = i18n.getFixedT(null, ns)
+  if (plural && i18n.exists(key as never, { ns })) {
+    return String(translate(key as never))
+  }
+  return String(translate(ref.key as never))
 }
 
-/** Filter-dropdown options covering every registered item type. */
-export const ITEM_TYPE_OPTIONS: Array<{ label: string; value: string }> =
-  Object.values(ITEM_TYPE_DEFINITIONS).map((def) => ({
-    label: def.label,
+/** Singular display label for an item type. */
+export function getItemTypeLabel(itemType: string): string {
+  const definition = ITEM_TYPE_DEFINITIONS[itemType]
+  if (!definition) return itemType
+  return translateItemTypeText(definition.label)
+}
+
+/** Plural display label for an item type. */
+export function getItemTypePluralLabel(itemType: string): string {
+  const definition = ITEM_TYPE_DEFINITIONS[itemType]
+  if (!definition) return itemType
+  return translateItemTypeText(definition.label, true)
+}
+
+/** Short display description for an item type. */
+export function getItemTypeDescription(itemType: string): string {
+  const definition = ITEM_TYPE_DEFINITIONS[itemType]
+  if (!definition) return ''
+  return translateItemTypeText(definition.description)
+}
+
+/**
+ * Filter-dropdown options covering every registered item type.
+ *
+ * Built with the current language at call time: item type definitions are
+ * code-owned and read-only (`registerItemTypeDefinition` is how a module
+ * package adds one at startup), while their display label is UI metadata.
+ */
+export function getItemTypeOptions(): Array<{ label: string; value: string }> {
+  return Object.values(ITEM_TYPE_DEFINITIONS).map((def) => ({
+    label: getItemTypeLabel(def.name),
     value: def.name,
   }))
+}
 
 // Lifecycle-state filter options are not built here. They come from the
 // lifecycle definitions (`useItemStateOptions` in `@/hooks`), not from

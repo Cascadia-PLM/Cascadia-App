@@ -10,9 +10,11 @@ import {
   PartyPopper,
   XCircle,
 } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { ErrorCode } from '@cascadia/commons/errors/codes'
 import { getImportConfig, getValidRows } from '@cascadia/commons/import'
+import { importProgressStep_i18n_namespace } from './ImportProgressStep.i18n'
 import type {
   BomImportResult,
   BomRelationship,
@@ -24,6 +26,7 @@ import type { JobStatusSnapshot } from '@/query'
 import { Badge, Progress } from '@/components/ui'
 import { ApiError, apiFetch } from '@/api/client'
 import { jobStatusQuery } from '@/query'
+import { i18n } from '@/i18n'
 
 interface ImportProgressStepProps {
   itemType?: ImportItemType
@@ -51,29 +54,27 @@ const TERMINAL_STATUSES = new Set(['completed', 'failed', 'cancelled'])
 
 /** What to say when the import could not even be queued. */
 function submitErrorMessage(err: unknown): string {
+  const t = i18n.getFixedT(null, importProgressStep_i18n_namespace)
   if (
     err instanceof ApiError &&
     err.code === ErrorCode.EXTERNAL_SERVICE_UNAVAILABLE
   ) {
-    return (
-      'Imports run on the background jobs worker, and its job queue cannot ' +
-      'be reached right now. Ask an administrator to check that RabbitMQ ' +
-      'and the jobs worker are running, then try again.'
-    )
+    return t('queueUnavailable')
   }
-  return err instanceof Error ? err.message : 'Import failed'
+  return err instanceof Error ? err.message : t('importFailed')
 }
 
 /** What to say when the queued import ended without completing. */
 function stoppedJobMessage(job: JobStatusSnapshot<unknown>): string {
+  const t = i18n.getFixedT(null, importProgressStep_i18n_namespace)
   const why =
     job.status === 'cancelled'
-      ? 'The import was cancelled.'
-      : (job.error ?? 'The import failed.')
+      ? t('importCancelled')
+      : (job.error ?? t('importFailedDefault'))
   const where = job.progressMessage
-    ? ` It had reached: ${job.progressMessage}.`
+    ? ` ${t('hadReached', { message: job.progressMessage })}`
     : ''
-  return `${why}${where} Anything created before it stopped was kept.`
+  return `${why}${where} ${t('createdBeforeStoppedKept')}`
 }
 
 /**
@@ -92,6 +93,7 @@ export function ImportProgressStep({
   onComplete,
   onFailed,
 }: ImportProgressStepProps) {
+  const { t } = useTranslation(importProgressStep_i18n_namespace)
   const config = getImportConfig(itemType)
   const [jobId, setJobId] = useState<string | null>(null)
   const [submitError, setSubmitError] = useState<string | null>(null)
@@ -255,7 +257,9 @@ export function ImportProgressStep({
     return (
       <div className="flex flex-col items-center justify-center py-12">
         <XCircle className="h-12 w-12 text-danger-fg mb-6" />
-        <h3 className="text-lg font-semibold text-fg mb-2">Import failed</h3>
+        <h3 className="text-lg font-semibold text-fg mb-2">
+          {t('importFailed')}
+        </h3>
         <p className="text-sm text-danger-fg max-w-md text-center">{error}</p>
       </div>
     )
@@ -268,23 +272,26 @@ export function ImportProgressStep({
         : config.pluralLabel.toLowerCase()
     const progress = job?.progress ?? 0
     const progressMessage =
-      job?.progressMessage ??
-      (jobId ? 'Queued, waiting to start…' : 'Sending the sheet…')
+      job?.progressMessage ?? (jobId ? t('queuedWaiting') : t('sendingSheet'))
     return (
       <div className="flex flex-col items-center justify-center py-12">
         <Loader2 className="h-12 w-12 text-accent-fg animate-spin mb-6" />
         <h3 className="text-lg font-semibold text-fg mb-2">
-          Importing {config.pluralLabel.toLowerCase()}...
+          {t('importingHeading', {
+            itemType: config.pluralLabel.toLowerCase(),
+          })}
         </h3>
         <p className="text-sm text-fg-secondary mb-6">
-          Creating {validRows.length.toLocaleString()} {itemLabel} in the system
-          {hasBomRelationships && (
-            <span>
-              {' '}
-              and {bomRelationships.length.toLocaleString()} BOM relationship
-              {bomRelationships.length > 1 ? 's' : ''}
-            </span>
-          )}
+          {hasBomRelationships
+            ? t('creatingItemsWithBom', {
+                count: validRows.length,
+                itemType: itemLabel,
+                bom: bomRelationships.length,
+              })
+            : t('creatingItems', {
+                count: validRows.length,
+                itemType: itemLabel,
+              })}
         </p>
         <div className="w-64">
           <Progress value={progress} />
@@ -295,17 +302,12 @@ export function ImportProgressStep({
         {showWorkerHint ? (
           <p className="flex items-start gap-2 text-sm text-warning-fg mt-6 max-w-md">
             <Clock className="h-4 w-4 mt-0.5 shrink-0" />
-            <span>
-              Still waiting for a jobs worker to start this import. If it does
-              not start soon, ask an administrator to check that the jobs worker
-              is running.
-            </span>
+            <span>{t('workerWaitHint')}</span>
           </p>
         ) : (
           jobId && (
             <p className="text-xs text-fg-muted mt-6 max-w-md text-center">
-              The import runs on the server and keeps going if you close this
-              window.
+              {t('importRunsServer')}
             </p>
           )
         )}
@@ -333,35 +335,42 @@ export function ImportProgressStep({
             <PartyPopper className="h-6 w-6 text-warning-fg absolute -top-1 -right-1 animate-bounce" />
           </div>
           <h3 className="text-xl font-semibold text-fg mb-2">
-            Import complete!
+            {t('completeHeading')}
           </h3>
           <p className="text-fg-secondary mb-6">
-            Successfully created {result.successCount} {successLabel}
-            {result.relationshipsCreated > 0 && (
-              <span>
-                {' '}
-                and {result.relationshipsCreated} BOM relationship
-                {result.relationshipsCreated > 1 ? 's' : ''}
-              </span>
-            )}
+            {result.relationshipsCreated > 0
+              ? t('successCreatedWithBom', {
+                  count: result.successCount,
+                  itemType: successLabel,
+                  relationships: result.relationshipsCreated,
+                })
+              : t('successCreated', {
+                  count: result.successCount,
+                  itemType: successLabel,
+                })}
           </p>
         </>
       ) : (
         <>
           <CheckCircle2 className="h-16 w-16 text-warning-fg mb-6" />
           <h3 className="text-xl font-semibold text-fg mb-2">
-            Import completed with some issues
+            {t('completedIssuesHeading')}
           </h3>
           <p className="text-fg-secondary mb-6">
-            Created {result.successCount} of {result.totalRows}{' '}
-            {config.pluralLabel.toLowerCase()}
-            {hasRelationshipResults && (
-              <span>
-                , {result.relationshipsCreated} of{' '}
-                {result.relationshipsCreated + result.relationshipsFailed}{' '}
-                relationships
-              </span>
-            )}
+            {hasRelationshipResults
+              ? t('createdSummaryWithBom', {
+                  success: result.successCount,
+                  total: result.totalRows,
+                  itemType: config.pluralLabel.toLowerCase(),
+                  relationships: result.relationshipsCreated,
+                  totalRelationships:
+                    result.relationshipsCreated + result.relationshipsFailed,
+                })
+              : t('createdSummary', {
+                  success: result.successCount,
+                  total: result.totalRows,
+                  itemType: config.pluralLabel.toLowerCase(),
+                })}
           </p>
         </>
       )}
@@ -374,11 +383,13 @@ export function ImportProgressStep({
             <CheckCircle2 className="h-5 w-5 text-success-fg" />
             <div>
               <p className="font-medium text-success-fg">
-                {result.successCount}{' '}
-                {result.successCount === 1
-                  ? config.singularLabel.toLowerCase()
-                  : config.pluralLabel.toLowerCase()}{' '}
-                created
+                {t('itemsCreated', {
+                  count: result.successCount,
+                  itemType:
+                    result.successCount === 1
+                      ? config.singularLabel.toLowerCase()
+                      : config.pluralLabel.toLowerCase(),
+                })}
               </p>
               {result.createdItems.length > 0 && (
                 <div className="mt-2 max-h-32 overflow-y-auto">
@@ -394,7 +405,9 @@ export function ImportProgressStep({
                     ))}
                     {result.createdItems.length > 10 && (
                       <Badge variant="outline" className="text-xs">
-                        +{result.createdItems.length - 10} more
+                        {t('andMore', {
+                          count: result.createdItems.length - 10,
+                        })}
                       </Badge>
                     )}
                   </div>
@@ -411,18 +424,22 @@ export function ImportProgressStep({
               <XCircle className="h-5 w-5 text-danger-fg mt-0.5" />
               <div>
                 <p className="font-medium text-danger-fg">
-                  {result.errorCount} row{result.errorCount > 1 ? 's' : ''}{' '}
-                  failed
+                  {t('rowsFailed', { count: result.errorCount })}
                 </p>
                 <div className="mt-2 max-h-32 overflow-y-auto">
                   <ul className="text-sm text-danger-fg space-y-1">
                     {result.failedRows.slice(0, 5).map((failed) => (
                       <li key={failed.rowNumber}>
-                        Row {failed.rowNumber}: {failed.errors.join(', ')}
+                        {t('rowFailed', {
+                          row: failed.rowNumber,
+                          errors: failed.errors.join(', '),
+                        })}
                       </li>
                     ))}
                     {result.failedRows.length > 5 && (
-                      <li>...and {result.failedRows.length - 5} more</li>
+                      <li>
+                        {t('andMore', { count: result.failedRows.length - 5 })}
+                      </li>
                     )}
                   </ul>
                 </div>
@@ -437,8 +454,9 @@ export function ImportProgressStep({
             <div className="flex items-center gap-3">
               <GitBranch className="h-5 w-5 text-accent-fg" />
               <p className="font-medium text-accent-fg">
-                {result.relationshipsCreated} BOM relationship
-                {result.relationshipsCreated > 1 ? 's' : ''} created
+                {t('relationshipsCreated', {
+                  count: result.relationshipsCreated,
+                })}
               </p>
             </div>
           </div>
@@ -451,8 +469,9 @@ export function ImportProgressStep({
               <XCircle className="h-5 w-5 text-danger-fg mt-0.5" />
               <div>
                 <p className="font-medium text-danger-fg">
-                  {result.relationshipsFailed} BOM relationship
-                  {result.relationshipsFailed > 1 ? 's' : ''} failed
+                  {t('relationshipsFailed', {
+                    count: result.relationshipsFailed,
+                  })}
                 </p>
                 <div className="mt-2 max-h-32 overflow-y-auto">
                   <ul className="text-sm text-danger-fg space-y-1">
@@ -464,7 +483,9 @@ export function ImportProgressStep({
                     ))}
                     {result.failedRelationships.length > 5 && (
                       <li>
-                        ...and {result.failedRelationships.length - 5} more
+                        {t('andMore', {
+                          count: result.failedRelationships.length - 5,
+                        })}
                       </li>
                     )}
                   </ul>

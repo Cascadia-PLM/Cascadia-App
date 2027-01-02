@@ -9,8 +9,11 @@
  */
 
 import { AlertTriangle, Check, X } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { confirmationCard_i18n_namespace } from './ConfirmationCard.i18n'
 import { Button } from '@/components/ui/Button'
 import { cn } from '@/utils'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 export interface ConfirmationDetails {
   action: string
@@ -46,26 +49,6 @@ interface ConfirmationCardProps {
 export type ConfirmationResponse = 'confirmed' | 'cancelled' | 'expired'
 
 /**
- * Get a human-readable action label
- */
-function getActionLabel(action: string): string {
-  switch (action) {
-    case 'create':
-      return 'Create'
-    case 'update':
-      return 'Update'
-    case 'delete':
-      return 'Delete'
-    case 'transition':
-      return 'Transition'
-    case 'relationship':
-      return 'Add Relationship'
-    default:
-      return action.charAt(0).toUpperCase() + action.slice(1)
-  }
-}
-
-/**
  * Get icon color based on action type
  */
 function getActionColor(action: string): string {
@@ -88,15 +71,32 @@ export function ConfirmationCard({
   responded = false,
   response,
 }: ConfirmationCardProps) {
+  const { t } = useTranslation(confirmationCard_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
+
+  const getActionLabel = (action: string): string => {
+    switch (action) {
+      case 'create':
+        return tc('create')
+      case 'update':
+        return tc('update')
+      case 'delete':
+        return tc('delete')
+      case 'transition':
+        return t('actionTransition')
+      case 'relationship':
+        return t('actionRelationship')
+      default:
+        return action.charAt(0).toUpperCase() + action.slice(1)
+    }
+  }
+
   if (responded && response === 'expired') {
     return (
       <div className="rounded-lg border border-warning-border bg-warning-soft p-3 mt-2">
         <div className="flex items-center gap-2 text-sm text-warning-fg">
           <AlertTriangle className="h-4 w-4 flex-shrink-0" />
-          <span>
-            This confirmation expired and nothing was changed. Ask again to get
-            a fresh one.
-          </span>
+          <span>{t('expiredMessage')}</span>
         </div>
       </div>
     )
@@ -117,12 +117,12 @@ export function ConfirmationCard({
           {response === 'confirmed' ? (
             <>
               <Check className="h-4 w-4 text-success-fg" />
-              <span className="text-success-fg">Confirmed</span>
+              <span className="text-success-fg">{tc('confirmed')}</span>
             </>
           ) : (
             <>
               <X className="h-4 w-4 text-fg-subtle" />
-              <span className="text-fg-muted">Cancelled</span>
+              <span className="text-fg-muted">{tc('cancelled')}</span>
             </>
           )}
           {details && (
@@ -148,7 +148,7 @@ export function ConfirmationCard({
           )}
         />
         <div className="flex-1">
-          <p className="font-medium text-fg text-sm">Confirm Action</p>
+          <p className="font-medium text-fg text-sm">{t('confirmAction')}</p>
           <p className="text-fg-secondary text-sm mt-1">{message}</p>
         </div>
       </div>
@@ -158,22 +158,25 @@ export function ConfirmationCard({
         <div className="ml-7 mb-3 text-xs text-fg-secondary space-y-1">
           {details.itemType && (
             <div>
-              <span className="font-medium">Type:</span> {details.itemType}
+              <span className="font-medium">{t('typeLabel')}</span>{' '}
+              {details.itemType}
             </div>
           )}
           {details.itemName && (
             <div>
-              <span className="font-medium">Name:</span> {details.itemName}
+              <span className="font-medium">{t('nameLabel')}</span>{' '}
+              {details.itemName}
             </div>
           )}
           {details.designName && (
             <div>
-              <span className="font-medium">Design:</span> {details.designName}
+              <span className="font-medium">{t('designLabel')}</span>{' '}
+              {details.designName}
             </div>
           )}
           {details.changeOrderNumber && (
             <div>
-              <span className="font-medium">Change order:</span>{' '}
+              <span className="font-medium">{t('changeOrderLabel')}</span>{' '}
               {details.changeOrderNumber}
             </div>
           )}
@@ -197,7 +200,7 @@ export function ConfirmationCard({
           className="bg-accent hover:bg-accent-hover text-white"
         >
           <Check className="h-3.5 w-3.5 mr-1" />
-          Confirm
+          {tc('confirm')}
         </Button>
         <Button
           variant="outline"
@@ -206,7 +209,7 @@ export function ConfirmationCard({
           disabled={disabled}
         >
           <X className="h-3.5 w-3.5 mr-1" />
-          Cancel
+          {tc('cancel')}
         </Button>
       </div>
     </div>

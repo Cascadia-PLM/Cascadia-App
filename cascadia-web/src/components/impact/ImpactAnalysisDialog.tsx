@@ -15,6 +15,8 @@ import {
   Loader2,
   Search,
 } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { impactAnalysisDialog_i18n_namespace } from './ImpactAnalysisDialog.i18n'
 import { ImpactSummaryCards } from './ImpactSummaryCards'
 import { ImpactResultsTable } from './ImpactResultsTable'
 import type {
@@ -26,6 +28,7 @@ import type { ThreadDomain } from '@cascadia/commons/thread/types'
 import { useThreadDomainEnabled } from '@/hooks/useFeatureModules'
 import { apiFetch } from '@/api/client'
 import { cn } from '@/utils'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   Button,
   Checkbox,
@@ -48,64 +51,97 @@ interface ImpactAnalysisDialogProps {
 
 type WizardStep = 'configure' | 'analyzing' | 'results'
 
-const changeTypeOptions: Array<{
+type ChangeTypeDescriptionKey =
+  | 'changeTypeRevisionDescription'
+  | 'changeTypeObsolescenceDescription'
+  | 'changeTypeBomRemovalDescription'
+  | 'changeTypeSpecificationDescription'
+
+type ChangeTypeLocalLabelKey =
+  | 'changeTypeObsolescenceLabel'
+  | 'changeTypeBomRemovalLabel'
+  | 'changeTypeSpecificationLabel'
+
+type ImpactCommonLabelKey =
+  | 'downstream'
+  | 'upstream'
+  | 'bothDirections'
+  | 'requirements'
+  | 'engineeringDomain'
+  | 'manufacturing'
+  | 'validation'
+
+type DirectionDescriptionKey =
+  | 'directionDownstreamDescription'
+  | 'directionUpstreamDescription'
+  | 'directionBothDescription'
+
+type ChangeTypeOption = {
   value: ChangeType
-  label: string
-  description: string
-}> = [
+  descriptionKey: ChangeTypeDescriptionKey
+} & (
+  | { labelKey: 'revision'; labelIsCommon: true }
+  | { labelKey: ChangeTypeLocalLabelKey; labelIsCommon: false }
+)
+
+const changeTypeOptions: Array<ChangeTypeOption> = [
   {
     value: 'revision',
-    label: 'Revision',
-    description: 'Creating a new revision of this item',
+    labelKey: 'revision',
+    labelIsCommon: true,
+    descriptionKey: 'changeTypeRevisionDescription',
   },
   {
     value: 'obsolescence',
-    label: 'Obsolescence',
-    description: 'Making this item obsolete',
+    labelKey: 'changeTypeObsolescenceLabel',
+    labelIsCommon: false,
+    descriptionKey: 'changeTypeObsolescenceDescription',
   },
   {
     value: 'bom_removal',
-    label: 'BOM Removal',
-    description: 'Removing this item from assemblies',
+    labelKey: 'changeTypeBomRemovalLabel',
+    labelIsCommon: false,
+    descriptionKey: 'changeTypeBomRemovalDescription',
   },
   {
     value: 'specification_change',
-    label: 'Specification Change',
-    description: 'Changing specifications or requirements',
+    labelKey: 'changeTypeSpecificationLabel',
+    labelIsCommon: false,
+    descriptionKey: 'changeTypeSpecificationDescription',
   },
 ]
 
 const directionOptions: Array<{
   value: ImpactDirection
-  label: string
-  description: string
+  labelKey: ImpactCommonLabelKey
+  descriptionKey: DirectionDescriptionKey
 }> = [
   {
     value: 'downstream',
-    label: 'Downstream',
-    description: 'Find items that depend on this item',
+    labelKey: 'downstream',
+    descriptionKey: 'directionDownstreamDescription',
   },
   {
     value: 'upstream',
-    label: 'Upstream',
-    description: 'Find items that this item depends on',
+    labelKey: 'upstream',
+    descriptionKey: 'directionUpstreamDescription',
   },
   {
     value: 'both',
-    label: 'Both Directions',
-    description: 'Analyze full impact in both directions',
+    labelKey: 'bothDirections',
+    descriptionKey: 'directionBothDescription',
   },
 ]
 
 const domainOptions: Array<{
   value: ThreadDomain
-  label: string
+  labelKey: ImpactCommonLabelKey
   Icon: typeof Cog
 }> = [
-  { value: 'requirements', label: 'Requirements', Icon: FileText },
-  { value: 'engineering', label: 'Engineering', Icon: Cog },
-  { value: 'manufacturing', label: 'Manufacturing', Icon: Factory },
-  { value: 'validation', label: 'Validation', Icon: FlaskConical },
+  { value: 'requirements', labelKey: 'requirements', Icon: FileText },
+  { value: 'engineering', labelKey: 'engineeringDomain', Icon: Cog },
+  { value: 'manufacturing', labelKey: 'manufacturing', Icon: Factory },
+  { value: 'validation', labelKey: 'validation', Icon: FlaskConical },
 ]
 
 /**
@@ -118,6 +154,8 @@ export function ImpactAnalysisDialog({
   itemNumber,
   itemName,
 }: ImpactAnalysisDialogProps) {
+  const { t } = useTranslation(impactAnalysisDialog_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const navigate = useNavigate()
   const domainEnabled = useThreadDomainEnabled()
 
@@ -172,10 +210,18 @@ export function ImpactAnalysisDialog({
       setResult(response.data)
       setStep('results')
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Analysis failed')
+      setError(err instanceof Error ? err.message : t('analysisFailed'))
       setStep('configure')
     }
-  }, [itemId, changeType, direction, maxDepth, includeDomains, domainEnabled])
+  }, [
+    itemId,
+    changeType,
+    direction,
+    maxDepth,
+    includeDomains,
+    domainEnabled,
+    t,
+  ])
 
   // Create ECO from selection
   const createChangeOrderFromSelection = useCallback(async () => {
@@ -216,12 +262,12 @@ export function ImpactAnalysisDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Search className="h-5 w-5" />
-            Impact Analysis
+            {t('dialogTitle')}
           </DialogTitle>
           <DialogDescription>
-            Analyze the potential impact of changes to{' '}
-            <span className="font-medium text-fg">{itemNumber}</span>
-            {itemName && <> ({itemName})</>}
+            {t('dialogDescription', {
+              itemNumber: itemName ? `${itemNumber} (${itemName})` : itemNumber,
+            })}
           </DialogDescription>
         </DialogHeader>
 
@@ -231,7 +277,7 @@ export function ImpactAnalysisDialog({
             {/* Change Type */}
             <div className="space-y-3">
               <Label className="text-sm font-medium">
-                What type of change are you considering?
+                {t('changeTypeQuestion')}
               </Label>
               <div className="grid grid-cols-2 gap-3">
                 {changeTypeOptions.map((option) => (
@@ -253,11 +299,13 @@ export function ImpactAnalysisDialog({
                         <div className="h-4 w-4 rounded-full border-2 border-border-strong" />
                       )}
                       <span className="font-medium text-sm text-fg">
-                        {option.label}
+                        {option.labelIsCommon
+                          ? tc(option.labelKey)
+                          : t(option.labelKey)}
                       </span>
                     </div>
                     <span className="text-xs text-fg-muted mt-1 ml-6">
-                      {option.description}
+                      {t(option.descriptionKey)}
                     </span>
                   </button>
                 ))}
@@ -267,7 +315,7 @@ export function ImpactAnalysisDialog({
             {/* Direction */}
             <div className="space-y-3">
               <Label className="text-sm font-medium">
-                Which direction should we analyze?
+                {t('directionQuestion')}
               </Label>
               <div className="grid grid-cols-3 gap-3">
                 {directionOptions.map((option) => (
@@ -289,11 +337,11 @@ export function ImpactAnalysisDialog({
                         <div className="h-4 w-4 rounded-full border-2 border-border-strong" />
                       )}
                       <span className="font-medium text-sm text-fg">
-                        {option.label}
+                        {tc(option.labelKey)}
                       </span>
                     </div>
                     <span className="text-xs text-fg-muted mt-1 ml-6">
-                      {option.description}
+                      {t(option.descriptionKey)}
                     </span>
                   </button>
                 ))}
@@ -303,8 +351,12 @@ export function ImpactAnalysisDialog({
             {/* Max Depth */}
             <div className="space-y-3">
               <div className="flex justify-between">
-                <Label className="text-sm font-medium">Maximum Depth</Label>
-                <span className="text-sm text-fg-muted">{maxDepth} levels</span>
+                <Label className="text-sm font-medium">
+                  {t('maximumDepth')}
+                </Label>
+                <span className="text-sm text-fg-muted">
+                  {t('levelsCount', { count: maxDepth })}
+                </span>
               </div>
               <input
                 type="range"
@@ -316,18 +368,20 @@ export function ImpactAnalysisDialog({
                 className="w-full h-2 bg-surface-strong rounded-lg appearance-none cursor-pointer accent-accent"
               />
               <div className="flex justify-between text-xs text-fg-subtle">
-                <span>1 (direct only)</span>
-                <span>10 (full depth)</span>
+                <span>{t('rangeDirect')}</span>
+                <span>{t('rangeFull')}</span>
               </div>
             </div>
 
             {/* Domains */}
             <div className="space-y-3">
-              <Label className="text-sm font-medium">Include Domains</Label>
+              <Label className="text-sm font-medium">
+                {t('includeDomains')}
+              </Label>
               <div className="flex flex-wrap gap-3">
                 {domainOptions
                   .filter(({ value }) => domainEnabled(value))
-                  .map(({ value, label, Icon }) => (
+                  .map(({ value, labelKey, Icon }) => (
                     <label
                       key={value}
                       className={cn(
@@ -342,14 +396,14 @@ export function ImpactAnalysisDialog({
                         onCheckedChange={() => toggleDomain(value)}
                       />
                       <Icon className="h-4 w-4 text-fg-secondary" />
-                      <span className="text-sm text-fg">{label}</span>
+                      <span className="text-sm text-fg">{tc(labelKey)}</span>
                     </label>
                   ))}
               </div>
               {includeDomains.length === 0 && (
                 <p className="text-sm text-warning-fg flex items-center gap-1">
                   <AlertCircle className="h-4 w-4" />
-                  Select at least one domain
+                  {t('selectAtLeastOneDomain')}
                 </p>
               )}
             </div>
@@ -368,9 +422,9 @@ export function ImpactAnalysisDialog({
         {step === 'analyzing' && (
           <div className="py-12 flex flex-col items-center justify-center gap-4">
             <Loader2 className="h-8 w-8 animate-spin text-accent-fg" />
-            <p className="text-fg-secondary">Analyzing impact...</p>
+            <p className="text-fg-secondary">{t('analyzingImpact')}</p>
             <p className="text-sm text-fg-muted">
-              Traversing relationships up to {maxDepth} levels deep
+              {t('traversingDepth', { depth: maxDepth })}
             </p>
           </div>
         )}
@@ -384,7 +438,9 @@ export function ImpactAnalysisDialog({
             {/* Detailed Results */}
             {result.impactedItems.length > 0 && (
               <div className="space-y-3 w-full max-w-full min-w-0">
-                <h3 className="text-lg font-medium text-fg">Impacted Items</h3>
+                <h3 className="text-lg font-medium text-fg">
+                  {t('impactedItems')}
+                </h3>
                 <ImpactResultsTable
                   items={result.impactedItems}
                   onSelectionChange={setSelectedItemIds}
@@ -398,21 +454,21 @@ export function ImpactAnalysisDialog({
           {step === 'configure' && (
             <>
               <Button variant="outline" onClick={() => handleOpenChange(false)}>
-                Cancel
+                {tc('cancel')}
               </Button>
               <Button
                 onClick={runAnalysis}
                 disabled={includeDomains.length === 0}
               >
                 <Search className="h-4 w-4 mr-2" />
-                Analyze Impact
+                {t('analyzeImpact')}
               </Button>
             </>
           )}
 
           {step === 'analyzing' && (
             <Button variant="outline" onClick={() => setStep('configure')}>
-              Cancel
+              {tc('cancel')}
             </Button>
           )}
 
@@ -424,17 +480,17 @@ export function ImpactAnalysisDialog({
                 className="mr-auto"
               >
                 <ArrowLeft className="h-4 w-4 mr-2" />
-                Reconfigure
+                {t('reconfigure')}
               </Button>
               <Button variant="outline" onClick={() => handleOpenChange(false)}>
-                Close
+                {tc('close')}
               </Button>
               {result && result.impactedItems.length > 0 && (
                 <Button
                   onClick={createChangeOrderFromSelection}
                   disabled={selectedItemIds.length === 0}
                 >
-                  Create ECO
+                  {t('createEco')}
                   {selectedItemIds.length > 0 && (
                     <span className="ml-1">({selectedItemIds.length})</span>
                   )}

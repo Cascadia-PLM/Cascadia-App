@@ -9,8 +9,7 @@ import {
   FileSpreadsheet,
   Loader2,
 } from 'lucide-react'
-
-// Import step components
+import { useTranslation } from 'react-i18next'
 import {
   applyMappings,
   checkRequiredFieldsMapped,
@@ -20,6 +19,9 @@ import {
   getValidRows,
   validateRows,
 } from '@cascadia/commons/import'
+import { importDialog_i18n_namespace } from './ImportDialog.i18n'
+
+// Import step components
 import { ContextSelectStep } from './steps/ContextSelectStep'
 import { FileUploadStep } from './steps/FileUploadStep'
 import { ColumnMappingStep } from './steps/ColumnMappingStep'
@@ -36,6 +38,7 @@ import type {
   ValidatedRow,
 } from '@cascadia/commons/import'
 import { cn } from '@/utils'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { Button } from '@/components/ui'
 import {
   Dialog,
@@ -75,6 +78,8 @@ export function ImportDialog({
   initialBranchId,
   onComplete,
 }: ImportDialogProps) {
+  const { t } = useTranslation(importDialog_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   // Get config for this item type
   const config = getImportConfig(itemType)
 
@@ -84,21 +89,21 @@ export function ImportDialog({
 
     // Context step only for items that require design
     if (config.requiresDesign) {
-      steps.push({ id: 'context', label: 'Select Design' })
+      steps.push({ id: 'context', label: t('selectDesignStep') })
     } else {
       // Issues get optional program selection
-      steps.push({ id: 'context', label: 'Select Program' })
+      steps.push({ id: 'context', label: t('selectProgramStep') })
     }
 
     steps.push(
-      { id: 'upload', label: 'Upload File' },
-      { id: 'mapping', label: 'Map Columns' },
-      { id: 'validation', label: 'Review' },
-      { id: 'importing', label: 'Import' },
+      { id: 'upload', label: t('uploadFileStep') },
+      { id: 'mapping', label: t('mapColumnsStep') },
+      { id: 'validation', label: t('reviewStep') },
+      { id: 'importing', label: t('importStep') },
     )
 
     return steps
-  }, [config.requiresDesign])
+  }, [config.requiresDesign, t])
 
   // Current step
   const [currentStep, setCurrentStep] = useState<ImportStep>('context')
@@ -239,10 +244,10 @@ export function ImportDialog({
     if (currentStep === 'validation') {
       const count = getValidRows(validatedRows).length
       const label = count === 1 ? config.singularLabel : config.pluralLabel
-      return `Import ${count} ${label}`
+      return t('importCount', { count, itemType: label })
     }
-    return 'Continue'
-  }, [currentStep, validatedRows, config.singularLabel, config.pluralLabel])
+    return t('continue')
+  }, [currentStep, validatedRows, config.singularLabel, config.pluralLabel, t])
 
   // Handle continue button click
   const handleContinue = useCallback(() => {
@@ -380,11 +385,12 @@ export function ImportDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <FileSpreadsheet className="h-5 w-5" />
-            Import {config.pluralLabel}
+            {t('dialogTitle', { itemType: config.pluralLabel })}
           </DialogTitle>
           <DialogDescription>
-            Import {config.pluralLabel.toLowerCase()} from an Excel (.xlsx) or
-            CSV file
+            {t('dialogDescription', {
+              itemType: config.pluralLabel.toLowerCase(),
+            })}
           </DialogDescription>
         </DialogHeader>
 
@@ -446,28 +452,28 @@ export function ImportDialog({
             className={cn(!canGoBack() && 'invisible')}
           >
             <ChevronLeft className="h-4 w-4 mr-1" />
-            Back
+            {tc('back')}
           </Button>
 
           <div className="flex items-center gap-3">
             {currentStep === 'complete' ? (
               <Button onClick={handleClose}>
-                Done
+                {t('done')}
                 <ChevronRight className="h-4 w-4 ml-1" />
               </Button>
             ) : currentStep === 'importing' && importFailed ? (
               <Button variant="ghost" onClick={handleClose}>
-                Close
+                {tc('close')}
               </Button>
             ) : currentStep === 'importing' ? (
               <Button disabled>
                 <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                Importing...
+                {tc('importing')}
               </Button>
             ) : (
               <>
                 <Button variant="ghost" onClick={handleClose}>
-                  Cancel
+                  {tc('cancel')}
                 </Button>
                 <Button
                   onClick={handleContinue}
@@ -476,7 +482,7 @@ export function ImportDialog({
                   {isProcessing ? (
                     <>
                       <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                      Processing...
+                      {t('processing')}
                     </>
                   ) : (
                     <>

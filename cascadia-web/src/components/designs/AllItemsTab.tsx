@@ -4,7 +4,10 @@
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ExternalLink, Loader2, Plus } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { allItemsTab_i18n_namespace } from './AllItemsTab.i18n'
 import type { VersionContext } from '@/hooks/useVersionContext'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   Badge,
   Button,
@@ -39,6 +42,8 @@ export function AllItemsTab({
   isHistoricalView,
   onCreateItem,
 }: AllItemsTabProps) {
+  const { t } = useTranslation(allItemsTab_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const [search, setSearch] = useState('')
   const [typeFilter, setTypeFilter] = useState<string>('all')
   const [stateFilter, setStateFilter] = useState<string>('all')
@@ -54,9 +59,7 @@ export function AllItemsTab({
       commit: versionContext.commitId,
     }),
   )
-  const error = loadError
-    ? 'Failed to load items. The API endpoint may not be implemented yet.'
-    : null
+  const error = loadError ? t('errorLoading') : null
 
   // Filter items
   const filteredItems = useMemo(() => {
@@ -123,17 +126,17 @@ export function AllItemsTab({
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-4">
           <Input
-            placeholder="Search items..."
+            placeholder={tc('searchItems')}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="w-64"
           />
           <Select value={typeFilter} onValueChange={setTypeFilter}>
-            <SelectTrigger aria-label="Type" className="w-40">
-              <SelectValue placeholder="Type" />
+            <SelectTrigger aria-label={tc('type')} className="w-40">
+              <SelectValue placeholder={tc('type')} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All Types</SelectItem>
+              <SelectItem value="all">{tc('allTypes')}</SelectItem>
               {itemTypes.map((type) => (
                 <SelectItem key={type} value={type}>
                   {type}
@@ -142,11 +145,11 @@ export function AllItemsTab({
             </SelectContent>
           </Select>
           <Select value={stateFilter} onValueChange={setStateFilter}>
-            <SelectTrigger aria-label="State" className="w-40">
-              <SelectValue placeholder="State" />
+            <SelectTrigger aria-label={t('state')} className="w-40">
+              <SelectValue placeholder={t('state')} />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All States</SelectItem>
+              <SelectItem value="all">{t('allStates')}</SelectItem>
               {itemStates.map((state) => (
                 <SelectItem key={state} value={state}>
                   {state}
@@ -158,7 +161,7 @@ export function AllItemsTab({
         {onCreateItem && (
           <Button onClick={onCreateItem} disabled={isHistoricalView}>
             <Plus className="h-4 w-4 mr-2" />
-            New Item
+            {t('newItem')}
           </Button>
         )}
       </div>
@@ -168,9 +171,7 @@ export function AllItemsTab({
         <Card className="border-warning-border bg-warning-soft">
           <CardContent className="py-4">
             <p className="text-warning-fg">{error}</p>
-            <p className="text-sm text-warning-fg mt-1">
-              This feature requires the items API endpoint to be implemented.
-            </p>
+            <p className="text-sm text-warning-fg mt-1">{t('errorHint')}</p>
           </CardContent>
         </Card>
       )}
@@ -178,13 +179,14 @@ export function AllItemsTab({
       {/* Items List */}
       <Card>
         <CardHeader>
-          <CardTitle>All Items</CardTitle>
+          <CardTitle>{t('allItems')}</CardTitle>
           <CardDescription>
-            {filteredItems.length} of {items.length} items
+            {t('itemsShown', {
+              shown: filteredItems.length,
+              total: items.length,
+            })}
             {isHistoricalView && (
-              <span className="text-warning-fg ml-2">
-                (viewing historical state)
-              </span>
+              <span className="text-warning-fg ml-2">{t('historical')}</span>
             )}
           </CardDescription>
         </CardHeader>
@@ -193,12 +195,12 @@ export function AllItemsTab({
             <div className="border rounded-lg divide-y border-border divide-border">
               {/* Header */}
               <div className="flex items-center gap-4 py-2 px-4 bg-surface-muted text-sm font-medium text-fg-muted">
-                <div className="w-24">Number</div>
-                <div className="w-20">Type</div>
-                <div className="flex-1">Name</div>
-                <div className="w-16 text-center">Rev</div>
-                <div className="w-24 text-center">State</div>
-                <div className="w-32">Modified</div>
+                <div className="w-24">{t('number')}</div>
+                <div className="w-20">{tc('type')}</div>
+                <div className="flex-1">{tc('name')}</div>
+                <div className="w-16 text-center">{t('revision')}</div>
+                <div className="w-24 text-center">{t('state')}</div>
+                <div className="w-32">{t('modified')}</div>
                 <div className="w-20"></div>
               </div>
 
@@ -239,7 +241,7 @@ export function AllItemsTab({
                   </div>
                   <div className="w-20">
                     <ItemLink itemType={item.itemType} itemId={item.id}>
-                      <Button aria-label="Open" variant="ghost" size="sm">
+                      <Button aria-label={tc('open')} variant="ghost" size="sm">
                         <ExternalLink className="h-3 w-3" />
                       </Button>
                     </ItemLink>
@@ -250,9 +252,7 @@ export function AllItemsTab({
           ) : (
             !error && (
               <div className="text-center py-8 text-fg-muted">
-                {items.length === 0
-                  ? 'No items found in this design.'
-                  : 'No items match your filters.'}
+                {items.length === 0 ? t('noItems') : t('noMatches')}
               </div>
             )
           )}

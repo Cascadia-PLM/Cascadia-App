@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
+import { useTranslation } from 'react-i18next'
+import { cadFileSelect_i18n_namespace } from './CADFileSelect.i18n'
 
 import type { CADFileEntry } from './cad-types'
 import {
@@ -29,6 +31,7 @@ export function CADFileSelect({
   selectedId: string
   onSelect: (file: CADFileEntry) => void
 }) {
+  const { t } = useTranslation(cadFileSelect_i18n_namespace)
   const direct = files.filter((f) => f.source === 'direct')
   const docGroups = new Map<string, Array<CADFileEntry>>()
   for (const f of files.filter((cf) => cf.source === 'cad_doc')) {
@@ -46,13 +49,16 @@ export function CADFileSelect({
         if (file) onSelect(file)
       }}
     >
-      <SelectTrigger className="w-[220px] h-8 text-xs" aria-label="CAD file">
+      <SelectTrigger
+        className="w-[220px] h-8 text-xs"
+        aria-label={t('cadFile')}
+      >
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
         {direct.length > 0 && (
           <SelectGroup>
-            <SelectLabel>Direct Files</SelectLabel>
+            <SelectLabel>{t('directFiles')}</SelectLabel>
             {direct.map((f) => (
               <SelectItem key={f.id} value={f.id}>
                 {f.fileName}

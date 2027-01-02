@@ -22,8 +22,6 @@ export interface LifecyclesByChangeType {
 
 /** The shape both the code definition and the merged view are reported in. */
 export interface ItemTypeConfig {
-  label: string
-  pluralLabel: string
   icon: string
   lifecycleDefinitionId?: string
   relationships: Array<ItemTypeRelationship>

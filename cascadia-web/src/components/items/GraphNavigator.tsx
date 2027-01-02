@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
+import { useTranslation } from 'react-i18next'
 
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -14,17 +15,19 @@ import '@xyflow/react/dist/style.css'
 import dagre from 'dagre'
 import { ChevronDown, ChevronRight, RefreshCw } from 'lucide-react'
 import { GraphItemNode } from './GraphItemNode'
+import { graphNavigator_i18n_namespace } from './GraphNavigator.i18n'
 import type { Edge, Node } from '@xyflow/react'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { Card, CardContent, CardHeader } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { FullscreenGraphWrapper } from '@/components/ui/FullscreenGraphWrapper'
 import { RelationshipEdge } from '@/components/graph/RelationshipEdge'
 import { EdgeDirectionLegend } from '@/components/graph/EdgeDirectionLegend'
 import {
-  USAGE_EDGE_LABEL,
   graphEdgeKind,
   graphEdgeVisuals,
   parallelEdgeOffsets,
+  usageEdgeLabel,
   withEdgeDirectionLabels,
 } from '@/components/graph/edgeStyles'
 import { itemGraphQuery, itemRelationshipsQuery } from '@/query'
@@ -93,6 +96,8 @@ export function GraphNavigator({
   defaultExpanded = false,
   defaultDepth = 2,
 }: GraphNavigatorProps) {
+  const { t } = useTranslation(graphNavigator_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { theme } = useTheme()
   const [isExpanded, setIsExpanded] = useState(defaultExpanded)
   const [depth, setDepth] = useState(defaultDepth)
@@ -131,7 +136,7 @@ export function GraphNavigator({
   )
   const loading = graphQuery.isPending || graphQuery.isFetching
   const error = graphQuery.error
-    ? graphQuery.error.message || 'Failed to load graph data'
+    ? graphQuery.error.message || t('loadFailed')
     : null
 
   // The item's own edges, for the chips — the same cache entry the
@@ -199,7 +204,7 @@ export function GraphNavigator({
         id: edge.id,
         source,
         target,
-        label: isUsageEdge ? USAGE_EDGE_LABEL : edge.label,
+        label: isUsageEdge ? usageEdgeLabel() : edge.label,
         type: 'relationship',
         animated: isUsageEdge,
         markerEnd: visuals.markerEnd,
@@ -236,7 +241,9 @@ export function GraphNavigator({
 
   const handleTypeToggle = (type: string) => {
     setSelectedTypes((prev) =>
-      prev.includes(type) ? prev.filter((t) => t !== type) : [...prev, type],
+      prev.includes(type)
+        ? prev.filter((item) => item !== type)
+        : [...prev, type],
     )
   }
 
@@ -266,42 +273,46 @@ export function GraphNavigator({
             ) : (
               <ChevronRight className="h-5 w-5" />
             )}
-            <span>Relationship Graph</span>
+            <span>{t('relationshipGraph')}</span>
           </button>
           {isExpanded && (
             <div className="flex items-center gap-3 flex-wrap">
               <div className="flex items-center gap-2">
-                <label className="text-sm text-fg-secondary">Mode:</label>
+                <label className="text-sm text-fg-secondary">
+                  {tc('mode')}:
+                </label>
                 <NativeSelect
-                  aria-label="Mode"
+                  aria-label={tc('mode')}
                   value={direction}
                   onChange={(e) =>
                     setDirection(e.target.value as DirectionMode)
                   }
                   disabled={loading}
                 >
-                  <option value="all">All relationships</option>
-                  <option value="outgoing">Uses (outgoing)</option>
-                  <option value="incoming">Where-used (incoming)</option>
+                  <option value="all">{t('allRelationships')}</option>
+                  <option value="outgoing">{t('outgoing')}</option>
+                  <option value="incoming">{t('incoming')}</option>
                 </NativeSelect>
               </div>
               <div className="flex items-center gap-2">
-                <label className="text-sm text-fg-secondary">Depth:</label>
+                <label className="text-sm text-fg-secondary">
+                  {t('depth')}:
+                </label>
                 <NativeSelect
-                  aria-label="Depth"
+                  aria-label={t('depth')}
                   value={depth}
                   onChange={(e) => setDepth(parseInt(e.target.value, 10))}
                   disabled={loading}
                 >
-                  <option value={1}>1 level</option>
-                  <option value={2}>2 levels</option>
-                  <option value={3}>3 levels</option>
-                  <option value={4}>4 levels</option>
-                  <option value={5}>5 levels</option>
+                  {[1, 2, 3, 4, 5].map((level) => (
+                    <option key={level} value={level}>
+                      {t('levels', { count: level })}
+                    </option>
+                  ))}
                 </NativeSelect>
               </div>
               <Button
-                aria-label="Refresh"
+                aria-label={tc('refresh')}
                 type="button"
                 variant="outline"
                 size="sm"
@@ -324,7 +335,7 @@ export function GraphNavigator({
             <div className="mb-4 pb-4 border-b border-border-strong">
               <div className="flex items-center justify-between mb-2">
                 <label className="text-sm font-medium text-fg-secondary">
-                  Relationship Types:
+                  {t('relationshipTypes')}
                 </label>
                 <div className="flex gap-2">
                   <button
@@ -333,7 +344,7 @@ export function GraphNavigator({
                     disabled={loading || selectedTypes.length === 0}
                     className="text-xs text-accent-fg hover:text-accent-fg disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    All
+                    {tc('all')}
                   </button>
                   <span className="text-xs text-fg-subtle">|</span>
                   <button
@@ -344,7 +355,7 @@ export function GraphNavigator({
                     }
                     className="text-xs text-accent-fg hover:text-accent-fg disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    None
+                    {tc('none')}
                   </button>
                 </div>
               </div>
@@ -364,8 +375,10 @@ export function GraphNavigator({
               </div>
               {selectedTypes.length > 0 && (
                 <p className="text-xs text-fg-muted mt-2">
-                  Showing {availableTypes.length - selectedTypes.length} of{' '}
-                  {availableTypes.length} types
+                  {t('showingTypes', {
+                    shown: availableTypes.length - selectedTypes.length,
+                    total: availableTypes.length,
+                  })}
                 </p>
               )}
             </div>
@@ -374,30 +387,33 @@ export function GraphNavigator({
           {loading && nodes.length === 0 && (
             <div className="flex items-center justify-center py-12 text-fg-muted">
               <RefreshCw className="h-6 w-6 animate-spin mr-2" />
-              Loading graph...
+              {t('loading')}
             </div>
           )}
 
           {error && (
             <div className="text-center py-8 text-danger-fg">
-              Error: {error}
+              {t('error', { error })}
             </div>
           )}
 
           {!loading && !error && nodes.length === 0 && (
             <div className="text-center py-8 text-fg-muted">
-              No relationships found
+              {t('noRelationships')}
             </div>
           )}
 
           {nodes.length > 0 && (
             <FullscreenGraphWrapper
-              title="Relationship Graph"
-              subtitle={`${nodes.length} item${nodes.length !== 1 ? 's' : ''}, ${edges.length} relationship${edges.length !== 1 ? 's' : ''}`}
+              title={t('relationshipGraph')}
+              subtitle={t('subtitle', {
+                items: nodes.length,
+                rels: edges.length,
+              })}
               inlineHeight="600px"
               headerControls={
                 <Button
-                  aria-label="Refresh"
+                  aria-label={tc('refresh')}
                   type="button"
                   variant="outline"
                   size="sm"
@@ -412,14 +428,25 @@ export function GraphNavigator({
               footer={
                 <div className="text-sm text-fg-secondary">
                   <p>
-                    Showing {nodes.length} item{nodes.length !== 1 ? 's' : ''}{' '}
-                    and {edges.length} relationship
-                    {edges.length !== 1 ? 's' : ''} (
-                    {direction === 'incoming' && 'where-used, '}
-                    {direction === 'outgoing' && 'uses, '}
-                    {selectedTypes.length > 0 &&
-                      `${availableTypes.length - selectedTypes.length} of ${availableTypes.length} types, `}
-                    up to {depth} level{depth !== 1 ? 's' : ''} deep)
+                    {t('showingSummary', {
+                      items: nodes.length,
+                      rels: edges.length,
+                      mode:
+                        direction === 'incoming'
+                          ? t('whereUsedMode')
+                          : direction === 'outgoing'
+                            ? t('usesMode')
+                            : '',
+                      types:
+                        selectedTypes.length > 0
+                          ? t('typesPart', {
+                              shown:
+                                availableTypes.length - selectedTypes.length,
+                              total: availableTypes.length,
+                            })
+                          : '',
+                      depth,
+                    })}
                   </p>
                   {/* Legend for Definition/Usage */}
                   {availableTypes.includes('UsageOf') &&
@@ -428,30 +455,27 @@ export function GraphNavigator({
                       <div className="mt-2 flex flex-wrap gap-4 text-xs">
                         <div className="flex items-center gap-1">
                           <span className="inline-block w-4 h-3 border-2 border-dashed border-accent rounded" />
-                          <span>Definition</span>
+                          <span>{t('definition')}</span>
                         </div>
                         <div className="flex items-center gap-1">
                           <span className="inline-block w-4 h-3 border-2 border-dashed border-purple-500 rounded" />
-                          <span>Usage</span>
+                          <span>{t('usage')}</span>
                         </div>
                         <div className="flex items-center gap-1">
                           <span className="inline-block w-6 h-0 border-t-2 border-dashed border-purple-500" />
                           <span className="text-purple-500">→</span>
-                          <span>Definition used by usage</span>
+                          <span>{t('definitionUsedByUsage')}</span>
                         </div>
                         <div className="flex items-center gap-1">
                           <span className="inline-block w-4 h-3 ring-2 ring-offset-1 ring-warning rounded" />
-                          <span>Cross-design</span>
+                          <span>{t('crossDesign')}</span>
                         </div>
                       </div>
                     )}
                   <div className="mt-2">
-                    <EdgeDirectionLegend example="a BOM line on an assembly points at the part it uses" />
+                    <EdgeDirectionLegend example={t('directionExample')} />
                   </div>
-                  <p className="mt-1 text-xs">
-                    Use mouse wheel to zoom, drag to pan. Click item numbers to
-                    navigate.
-                  </p>
+                  <p className="mt-1 text-xs">{t('zoomHelp')}</p>
                 </div>
               }
             >

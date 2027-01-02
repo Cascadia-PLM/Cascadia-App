@@ -16,11 +16,13 @@
  * that switched it off still holds whatever was created while it was on.
  */
 
+import type {} from './item-types.i18n'
 import { registerPermissionResource } from '@cascadia/commons/auth/permissions'
 import { registerItemTypeDefinition } from '@cascadia/commons/items/item-type-definitions'
 import { registerNumberingScheme } from '@cascadia/commons/items/numbering/schemes'
 import { defineFeatureModule } from '@cascadia/commons/modules/feature-modules'
 import type { PermissionAction } from '@cascadia/commons/auth/permissions'
+import { ItemTypeText } from '@/items/item-type-text'
 import {
   physicalPartRelationships,
   physicalPartSchema,
@@ -78,6 +80,13 @@ export const PHYSICAL_THREAD_DOMAIN = 'physical'
 
 const CRUD: Array<PermissionAction> = ['create', 'read', 'update', 'delete']
 
+export const MANUFACTURING_ITEM_TYPES = [
+  'WorkInstruction',
+  'Tool',
+  'PhysicalPart',
+  'WorkOrder',
+] as const
+
 let done = false
 
 /** Declare the module to core. Idempotent. */
@@ -90,7 +99,7 @@ export function defineManufacturing(): void {
     label: 'Manufacturing',
     description:
       'Manufacturing execution: work instructions, work orders, physical parts, tools and manufacturing BOMs.',
-    itemTypes: ['WorkInstruction', 'WorkOrder', 'PhysicalPart', 'Tool'],
+    itemTypes: [...MANUFACTURING_ITEM_TYPES],
     designTypes: [MANUFACTURING_DESIGN_TYPE],
     // No API paths: a deployment without the module never mounts its routes,
     // so there is nothing for the server's gate to refuse.
@@ -132,8 +141,11 @@ export function defineManufacturing(): void {
     name: 'WorkInstruction',
     resource: 'work_instructions',
     detailPath: '/work-instructions',
-    label: 'Work Instruction',
-    pluralLabel: 'Work Instructions',
+    label: ItemTypeText('modules.manufacturing.itemTypes', 'WorkInstruction'),
+    description: ItemTypeText(
+      'modules.manufacturing.itemTypes.description',
+      'WorkInstruction',
+    ),
     icon: 'ClipboardCheck',
     schema: workInstructionSchema,
     lifecycleDefinitionId: MANUFACTURING_LIFECYCLE_IDS.workInstruction,
@@ -151,8 +163,11 @@ export function defineManufacturing(): void {
     name: 'Tool',
     resource: 'tools',
     detailPath: '/tools',
-    label: 'Tool',
-    pluralLabel: 'Tools',
+    label: ItemTypeText('modules.manufacturing.itemTypes', 'Tool'),
+    description: ItemTypeText(
+      'modules.manufacturing.itemTypes.description',
+      'Tool',
+    ),
     icon: 'Wrench',
     schema: toolSchema,
     lifecycleDefinitionId: MANUFACTURING_LIFECYCLE_IDS.tool,
@@ -170,8 +185,11 @@ export function defineManufacturing(): void {
     name: 'PhysicalPart',
     resource: 'physical_parts',
     detailPath: '/physical-parts',
-    label: 'Physical Part',
-    pluralLabel: 'Physical Parts',
+    label: ItemTypeText('modules.manufacturing.itemTypes', 'PhysicalPart'),
+    description: ItemTypeText(
+      'modules.manufacturing.itemTypes.description',
+      'PhysicalPart',
+    ),
     icon: 'Package',
     schema: physicalPartSchema,
     lifecycleDefinitionId: MANUFACTURING_LIFECYCLE_IDS.physicalPart,
@@ -183,8 +201,11 @@ export function defineManufacturing(): void {
     name: 'WorkOrder',
     resource: 'work_orders',
     detailPath: '/work-orders',
-    label: 'Work Order',
-    pluralLabel: 'Work Orders',
+    label: ItemTypeText('modules.manufacturing.itemTypes', 'WorkOrder'),
+    description: ItemTypeText(
+      'modules.manufacturing.itemTypes.description',
+      'WorkOrder',
+    ),
     icon: 'Factory',
     schema: workOrderItemSchema,
     lifecycleDefinitionId: MANUFACTURING_LIFECYCLE_IDS.workOrder,

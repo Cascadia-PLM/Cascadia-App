@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
+import { useTranslation } from 'react-i18next'
 
 import {
   Suspense,
@@ -25,6 +26,7 @@ import {
 } from '@react-three/drei'
 import * as THREE from 'three'
 import { AlertTriangle, Loader2 } from 'lucide-react'
+import { cadViewer_i18n_namespace } from './CADViewer.i18n'
 import { BACKGROUND_PRESETS } from './CADViewerTypes'
 import { CADModel, CAD_MODEL_ROOT_USERDATA } from './CADModel'
 import type {
@@ -245,6 +247,7 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
     },
     ref,
   ) {
+    const { t } = useTranslation(cadViewer_i18n_namespace)
     const [slotA, setSlotA] = useState<SlotState>(LOADING_SLOT)
     const [slotB, setSlotB] = useState<SlotState>(IDLE_SLOT)
     const [hoveredNodeKey, setHoveredNodeKey] = useState<string | null>(null)
@@ -931,7 +934,9 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
           <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-2 bg-surface/90 backdrop-blur-sm px-3 py-2 rounded-lg shadow-lg">
             <Loader2 className="h-3.5 w-3.5 animate-spin text-accent-fg" />
             <p className="text-xs text-fg-secondary">
-              Loading {pendingLayers.map((l) => l.slot).join(' and ')}…
+              {t('loadingSides', {
+                sides: pendingLayers.map((l) => l.slot).join(' / '),
+              })}
             </p>
           </div>
         )}
@@ -941,8 +946,8 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
             <div className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-surface/90 backdrop-blur-sm px-3 py-2 rounded-lg shadow-lg">
               <p className="text-xs font-medium text-danger-fg">
                 {failedLayers.length === 1
-                  ? `Side ${failedLayers[0]?.slot} failed to load`
-                  : 'Both models failed to load'}
+                  ? t('sideFailed', { side: failedLayers[0]?.slot ?? '' })
+                  : t('bothFailed')}
               </p>
             </div>
           )}

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
+import { useTranslation } from 'react-i18next'
 import { ArrowRight } from 'lucide-react'
+import { edgeDirectionLegend_i18n_namespace } from './EdgeDirectionLegend.i18n'
 import { GRAPH_EDGE_COLORS } from './edgeStyles'
 
 /**
@@ -10,6 +12,7 @@ import { GRAPH_EDGE_COLORS } from './edgeStyles'
  * the same sentence appears wherever directed edges are drawn.
  */
 export function EdgeDirectionLegend({ example }: { example?: string }) {
+  const { t } = useTranslation(edgeDirectionLegend_i18n_namespace)
   return (
     <div className="flex flex-wrap items-center gap-2 text-xs">
       <span className="inline-flex items-center gap-1">
@@ -24,10 +27,9 @@ export function EdgeDirectionLegend({ example }: { example?: string }) {
         />
       </span>
       <span>
-        Arrows run from the item the relationship is stated on to the item it
-        points at
-        {example ? ` — ${example}` : ''}. The arrow beside a label points the
-        same way; hover a label to read it in words.
+        {t('description', {
+          example: example ? ` — ${example}` : '',
+        })}
       </span>
     </div>
   )

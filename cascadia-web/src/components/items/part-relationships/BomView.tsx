@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
+import { useTranslation } from 'react-i18next'
 
 import { useNavigate } from '@tanstack/react-router'
 import {
@@ -10,11 +11,13 @@ import {
   RefreshCw,
 } from 'lucide-react'
 import { formatPartDesignation } from '@cascadia/commons/types/variants'
+import { bomView_i18n_namespace } from './BomView.i18n'
 import { CadStructureTable } from './CadStructureTable'
 import type { BOMTreeNode } from '@/components/bom/types'
 import type { ColumnDefinition } from '@/components/bom/BomTreeView'
 import type { OptionModel } from '@cascadia/commons/types/variants'
 import type { CadFileStructure } from '@cascadia/commons/vault/file-structure'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { NativeSelect } from '@/components/ui/NativeSelect'
 import { Badge, Button, Card, CardContent } from '@/components/ui'
 import { ContextMenuItem } from '@/components/ui/ContextMenu'
@@ -73,6 +76,8 @@ export function BomView({
   /** The root part's option model, for labelling line conditions. */
   optionModel?: OptionModel | null
 }) {
+  const { t } = useTranslation(bomView_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const navigate = useNavigate()
 
   // Product variants: show the Option column only when the tree has a
@@ -87,7 +92,7 @@ export function BomView({
   const bomColumns: Array<ColumnDefinition> = [
     {
       id: 'item',
-      label: 'Item',
+      label: t('item'),
       width: 'flex-[2] min-w-[200px]',
       renderCell: (node) => (
         <span className="font-medium text-fg truncate">
@@ -103,7 +108,7 @@ export function BomView({
     },
     {
       id: 'execution',
-      label: 'Execution',
+      label: t('execution'),
       width: 'w-20 flex-shrink-0',
       align: 'center',
       renderCell: (node) => (
@@ -114,7 +119,7 @@ export function BomView({
     },
     {
       id: 'name',
-      label: 'Name',
+      label: tc('name'),
       width: 'flex-[2] min-w-[150px]',
       renderCell: (node) => (
         <span className="truncate text-fg-secondary">{node.name}</span>
@@ -122,7 +127,7 @@ export function BomView({
     },
     {
       id: 'type',
-      label: 'Type',
+      label: tc('type'),
       width: 'w-20 flex-shrink-0',
       align: 'center',
       renderCell: (node) => (
@@ -133,7 +138,7 @@ export function BomView({
     },
     {
       id: 'qty',
-      label: 'Qty',
+      label: t('qty'),
       width: 'w-14 flex-shrink-0',
       align: 'center',
       renderCell: (node) => (
@@ -142,7 +147,7 @@ export function BomView({
     },
     {
       id: 'findNum',
-      label: 'Find #',
+      label: t('findNumber'),
       width: 'w-14 flex-shrink-0',
       align: 'center',
       renderCell: (node) => (
@@ -153,13 +158,13 @@ export function BomView({
       ? [
           {
             id: 'option',
-            label: 'Option',
+            label: t('option'),
             width: 'w-40 flex-shrink-0',
             renderCell: (node: BOMTreeNode) => (
               <OptionConditionChips
                 condition={node.option}
                 model={optionModel}
-                fixedLabel={node.relationshipId ? 'fixed' : undefined}
+                fixedLabel={node.relationshipId ? t('fixed') : undefined}
               />
             ),
           } satisfies ColumnDefinition,
@@ -167,7 +172,7 @@ export function BomView({
       : []),
     {
       id: 'rev',
-      label: 'Rev',
+      label: t('revision'),
       width: 'w-14 flex-shrink-0',
       align: 'center',
       renderCell: (node) => (
@@ -176,7 +181,7 @@ export function BomView({
     },
     {
       id: 'state',
-      label: 'State',
+      label: t('state'),
       width: 'w-24 flex-shrink-0',
       align: 'center',
       renderCell: (node) => (
@@ -196,7 +201,7 @@ export function BomView({
     return (
       <ContextMenuItem onClick={() => navigate({ to: route })}>
         <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
-        View
+        {tc('view')}
       </ContextMenuItem>
     )
   }
@@ -220,11 +225,9 @@ export function BomView({
               data-testid="bom-linked-section"
             >
               <h3 className="text-xs font-semibold uppercase tracking-wide text-fg-muted">
-                Linked parts
+                {t('linkedParts')}
               </h3>
-              <span className="text-[11px] text-fg-subtle">
-                PDM BOM tree for this item
-              </span>
+              <span className="text-[11px] text-fg-subtle">{t('pdmTree')}</span>
             </div>
             {bomLoading ? (
               <div className="flex items-center justify-center py-6">
@@ -235,7 +238,7 @@ export function BomView({
                 className="rounded-md border border-dashed border-border px-4 py-5 text-center text-sm text-fg-muted"
                 data-testid="bom-linked-empty"
               >
-                No linked parts in this BOM tree
+                {t('noLinkedParts')}
               </div>
             ) : (
               <BomTreeView
@@ -254,7 +257,7 @@ export function BomView({
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-baseline gap-2">
                   <h3 className="text-xs font-semibold uppercase tracking-wide text-fg-muted">
-                    CAD structure
+                    {t('cadStructure')}
                   </h3>
                   <span
                     className="text-xs text-fg-secondary"
@@ -268,9 +271,9 @@ export function BomView({
                 </div>
                 {structure.candidates.length > 1 ? (
                   <label className="flex items-center gap-1.5 text-xs text-fg-muted">
-                    <span>Drawing</span>
+                    <span>{t('drawing')}</span>
                     <NativeSelect
-                      aria-label="Drawing file"
+                      aria-label={t('drawingFile')}
                       data-testid="cad-structure-file"
                       size="sm"
                       className="max-w-[18rem]"
@@ -298,9 +301,7 @@ export function BomView({
                     className="mt-2 text-[11px] leading-relaxed text-fg-subtle"
                     data-testid="cad-structure-caption"
                   >
-                    Parts as the drawing names them. Linked PDM items stay in
-                    the BOM tree above; matching drawing rows to PDM items
-                    arrives in a follow-up.
+                    {t('caption')}
                   </p>
                 </>
               ) : structure.loading ? (
@@ -309,21 +310,21 @@ export function BomView({
                   data-testid="cad-structure-loading"
                 >
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  Loading CAD structure…
+                  {t('loadingCad')}
                 </div>
               ) : structure.error ? (
                 <p
                   className="py-3 text-xs text-fg-muted"
                   data-testid="cad-structure-error"
                 >
-                  Could not load the CAD structure for this file.
+                  {t('cadError')}
                 </p>
               ) : (
                 <p
                   className="py-3 text-xs text-fg-subtle"
                   data-testid="cad-structure-absent"
                 >
-                  No CAD structure has been sent for this drawing yet.
+                  {t('cadAbsent')}
                 </p>
               )}
             </div>
@@ -336,16 +337,16 @@ export function BomView({
                 data-testid="bom-refresh"
               >
                 <RefreshCw className="h-4 w-4 mr-1" />
-                Refresh
+                {tc('refresh')}
               </Button>
             </div>
           </>
         ) : bomNodes.length === 0 ? (
           <div className="text-center py-8">
             <FolderTree className="h-12 w-12 mx-auto mb-4 opacity-50 text-fg-subtle" />
-            <p className="text-fg-muted">No BOM structure found</p>
+            <p className="text-fg-muted">{t('noBom')}</p>
             <p className="text-sm text-fg-subtle mt-2">
-              Add BOM relationships to see the hierarchy
+              {t('addBomRelationships')}
             </p>
           </div>
         ) : (
@@ -359,9 +360,7 @@ export function BomView({
               renderContextMenu={renderBomContextMenu}
             />
             <div className="mt-4 flex items-center justify-between">
-              <p className="text-sm text-fg-muted">
-                Showing BOM hierarchy with direct children
-              </p>
+              <p className="text-sm text-fg-muted">{t('showingHierarchy')}</p>
               <div className="flex items-center gap-2">
                 <Button
                   variant="outline"
@@ -373,7 +372,7 @@ export function BomView({
                   }
                 >
                   <Download className="h-4 w-4 mr-1" />
-                  Export CSV
+                  {t('exportCsv')}
                 </Button>
                 <Button
                   variant="ghost"
@@ -382,7 +381,7 @@ export function BomView({
                   disabled={bomLoading}
                 >
                   <RefreshCw className="h-4 w-4 mr-1" />
-                  Refresh
+                  {tc('refresh')}
                 </Button>
               </div>
             </div>

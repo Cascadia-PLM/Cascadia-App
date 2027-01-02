@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { useCallback, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   Maximize2,
   Minimize2,
@@ -10,6 +11,8 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react'
+import { svgViewer_i18n_namespace } from './SvgViewer.i18n'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { Button } from '@/components/ui'
 import { cn } from '@/utils'
 import {
@@ -65,6 +68,8 @@ export function SvgViewer({
   toolbarExtra,
   className,
 }: SvgViewerProps) {
+  const { t } = useTranslation(svgViewer_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const [rotation, setRotation] = useState(0)
   const [pan, setPan] = useState({ x: 0, y: 0 })
   const [isPanning, setIsPanning] = useState(false)
@@ -138,8 +143,8 @@ export function SvgViewer({
           size="icon"
           onClick={() => stepZoom(-1)}
           disabled={!canZoomOut}
-          title="Zoom out"
-          aria-label="Zoom out"
+          title={tc('zoomOut')}
+          aria-label={tc('zoomOut')}
         >
           <ZoomOut className="h-4 w-4" />
         </Button>
@@ -147,7 +152,7 @@ export function SvgViewer({
           type="button"
           onClick={resetView}
           className="min-w-14 rounded px-1 text-sm text-fg-secondary tabular-nums hover:bg-surface-muted"
-          title="Reset view"
+          title={t('resetView')}
         >
           {Math.round(zoom * 100)}%
         </button>
@@ -156,8 +161,8 @@ export function SvgViewer({
           size="icon"
           onClick={() => stepZoom(1)}
           disabled={!canZoomIn}
-          title="Zoom in"
-          aria-label="Zoom in"
+          title={tc('zoomIn')}
+          aria-label={tc('zoomIn')}
         >
           <ZoomIn className="h-4 w-4" />
         </Button>
@@ -165,8 +170,8 @@ export function SvgViewer({
           variant="ghost"
           size="icon"
           onClick={() => setRotation((r) => (r + 90) % 360)}
-          title="Rotate 90°"
-          aria-label="Rotate 90 degrees"
+          title={tc('rotate90')}
+          aria-label={tc('rotate90Aria')}
         >
           <RotateCw className="h-4 w-4" />
         </Button>
@@ -174,8 +179,8 @@ export function SvgViewer({
           variant="ghost"
           size="icon"
           onClick={toggleFullscreen}
-          title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
-          aria-label={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+          title={tc(isFullscreen ? 'exitFullscreen' : 'fullscreen')}
+          aria-label={tc(isFullscreen ? 'exitFullscreen' : 'fullscreen')}
         >
           {isFullscreen ? (
             <Minimize2 className="h-4 w-4" />
@@ -186,7 +191,7 @@ export function SvgViewer({
 
         <span className="ml-1 hidden items-center gap-1 text-xs text-fg-muted sm:flex">
           <Move className="h-3 w-3" />
-          Drag to pan
+          {t('dragToPan')}
         </span>
 
         <div className="ml-auto flex items-center gap-1">{toolbarExtra}</div>
@@ -204,7 +209,7 @@ export function SvgViewer({
       >
         <img
           src={dataUrl}
-          alt={fileName ?? 'Vector drawing'}
+          alt={fileName ?? t('vectorDrawing')}
           draggable={false}
           style={{
             transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom}) rotate(${rotation}deg)`,

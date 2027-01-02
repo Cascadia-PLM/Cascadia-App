@@ -4,9 +4,12 @@
 import { useEffect } from 'react'
 import { useForm, useStore } from '@tanstack/react-form'
 import { useQuery } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
+import { designForm_i18n_namespace } from './DesignForm.i18n'
 import type { CreateDesignInput, Design } from '@cascadia/commons/types/design'
 import type { Program } from '@cascadia/commons/types/program'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { zodValidator } from '@/form-validation'
 import { usePermission } from '@/hooks/usePermissions'
 import { designFamiliesQuery, lifecycleListQuery } from '@/query'
@@ -22,45 +25,47 @@ import {
   Textarea,
 } from '@/components/ui'
 
-const designFormSchema = z.object({
-  name: z.string().min(1, 'Name is required').max(200),
-  code: z
-    .string()
-    .min(1, 'Code is required')
-    .max(50)
-    .regex(/^[A-Z0-9-]+$/, 'Code must be uppercase alphanumeric with hyphens'),
-  description: z.string().optional(),
-  designType: z.enum(['Engineering', 'Library', 'Family']).optional(),
-  programId: z
-    .string()
-    .transform((val) => (val === '' ? null : val))
-    .nullable()
-    .refine(
-      (val) => val === null || z.string().uuid().safeParse(val).success,
-      'Invalid program selection',
-    ),
-  parentDesignId: z
-    .string()
-    .transform((val) => (val === '' || val === 'none' ? null : val))
-    .nullable()
-    .refine(
-      (val) => val === null || z.string().uuid().safeParse(val).success,
-      'Invalid family selection',
-    ),
-  plannedQuantity: z
-    .string()
-    .transform((val) => (val === '' ? null : parseInt(val, 10)))
-    .nullable()
-    .refine(
-      (val) => val === null || (Number.isInteger(val) && val > 0),
-      'Must be a positive integer',
-    ),
-  ecoWorkflowDefinitionId: z.string().optional().nullable(),
-  ecnWorkflowDefinitionId: z.string().optional().nullable(),
-  mcoWorkflowDefinitionId: z.string().optional().nullable(),
-  deviationWorkflowDefinitionId: z.string().optional().nullable(),
-  xcoWorkflowDefinitionId: z.string().optional().nullable(),
-})
+function makeDesignFormSchema(t: (key: string) => string) {
+  return z.object({
+    name: z.string().min(1, t('nameRequired')).max(200),
+    code: z
+      .string()
+      .min(1, t('codeRequired'))
+      .max(50)
+      .regex(/^[A-Z0-9-]+$/, t('codeFormat')),
+    description: z.string().optional(),
+    designType: z.enum(['Engineering', 'Library', 'Family']).optional(),
+    programId: z
+      .string()
+      .transform((val) => (val === '' ? null : val))
+      .nullable()
+      .refine(
+        (val) => val === null || z.string().uuid().safeParse(val).success,
+        t('invalidProgram'),
+      ),
+    parentDesignId: z
+      .string()
+      .transform((val) => (val === '' || val === 'none' ? null : val))
+      .nullable()
+      .refine(
+        (val) => val === null || z.string().uuid().safeParse(val).success,
+        t('invalidFamily'),
+      ),
+    plannedQuantity: z
+      .string()
+      .transform((val) => (val === '' ? null : parseInt(val, 10)))
+      .nullable()
+      .refine(
+        (val) => val === null || (Number.isInteger(val) && val > 0),
+        t('positiveInteger'),
+      ),
+    ecoWorkflowDefinitionId: z.string().optional().nullable(),
+    ecnWorkflowDefinitionId: z.string().optional().nullable(),
+    mcoWorkflowDefinitionId: z.string().optional().nullable(),
+    deviationWorkflowDefinitionId: z.string().optional().nullable(),
+    xcoWorkflowDefinitionId: z.string().optional().nullable(),
+  })
+}
 
 interface DesignFormProps {
   design?: Partial<Design>
@@ -79,6 +84,9 @@ export function DesignForm({
   onCancel,
   isSubmitting,
 }: DesignFormProps) {
+  const { t } = useTranslation(designForm_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
+  const designFormSchema = makeDesignFormSchema((key) => t(key as never))
   const form = useForm({
     defaultValues: {
       name: design?.name || '',
@@ -177,7 +185,7 @@ export function DesignForm({
         <form.Field name="name">
           {(field) => (
             <FormField
-              label="Design Name"
+              label={t('designName')}
               required
               error={field.state.meta.errors[0]}
               className="md:col-span-2"
@@ -187,7 +195,7 @@ export function DesignForm({
                 value={field.state.value}
                 onChange={(e) => field.handleChange(e.target.value)}
                 onBlur={field.handleBlur}
-                placeholder="UAV Type 1 Configuration"
+                placeholder={t('designNamePlaceholder')}
                 error={!!field.state.meta.errors.length}
               />
             </FormField>
@@ -198,10 +206,10 @@ export function DesignForm({
         <form.Field name="code">
           {(field) => (
             <FormField
-              label="Design Code"
+              label={t('designCode')}
               required
               error={field.state.meta.errors[0]}
-              helpText="Unique identifier (uppercase, hyphens allowed)"
+              helpText={t('designCodeHelp')}
             >
               <Input
                 name={field.name}
@@ -221,12 +229,10 @@ export function DesignForm({
         <form.Field name="designType">
           {(field) => (
             <FormField
-              label="Type"
+              label={tc('type')}
               error={field.state.meta.errors[0]}
               helpText={
-                field.state.value === 'Family'
-                  ? 'A family groups related variant designs'
-                  : undefined
+                field.state.value === 'Family' ? t('familyHelp') : undefined
               }
             >
               <Select
@@ -239,12 +245,14 @@ export function DesignForm({
                 disabled={isEditMode}
               >
                 <SelectTrigger>
-                  <SelectValue placeholder="Select type" />
+                  <SelectValue placeholder={t('selectType')} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="Engineering">Engineering</SelectItem>
-                  <SelectItem value="Family">Family</SelectItem>
-                  <SelectItem value="Library">Library</SelectItem>
+                  <SelectItem value="Engineering">
+                    {tc('designTypeEngineering')}
+                  </SelectItem>
+                  <SelectItem value="Family">{tc('designFamily')}</SelectItem>
+                  <SelectItem value="Library">{tc('designLibrary')}</SelectItem>
                 </SelectContent>
               </Select>
             </FormField>
@@ -261,13 +269,11 @@ export function DesignForm({
         >
           {(field) => (
             <FormField
-              label="Program"
+              label={t('program')}
               required={!offersNoProgram}
               error={field.state.meta.errors[0]}
               helpText={
-                offersNoProgram
-                  ? 'Optional program association'
-                  : 'A program in which you manage designs'
+                offersNoProgram ? t('programHelp') : t('programHelpRequired')
               }
             >
               <Select
@@ -277,11 +283,11 @@ export function DesignForm({
                 }
               >
                 <SelectTrigger>
-                  <SelectValue placeholder="Select program" />
+                  <SelectValue placeholder={t('selectProgram')} />
                 </SelectTrigger>
                 <SelectContent>
                   {offersNoProgram && (
-                    <SelectItem value="none">No Program</SelectItem>
+                    <SelectItem value="none">{t('noProgram')}</SelectItem>
                   )}
                   {programs.map((program) => (
                     <SelectItem key={program.id} value={program.id}>
@@ -299,9 +305,9 @@ export function DesignForm({
           <form.Field name="parentDesignId">
             {(field) => (
               <FormField
-                label="Parent Family"
+                label={t('parentFamily')}
                 error={field.state.meta.errors[0]}
-                helpText="Optional: group this design under a family"
+                helpText={t('parentFamilyHelp')}
               >
                 <Select
                   value={field.state.value || 'none'}
@@ -314,13 +320,13 @@ export function DesignForm({
                     <SelectValue
                       placeholder={
                         loadingFamilies
-                          ? 'Loading families...'
-                          : 'Select family (optional)'
+                          ? t('loadingFamilies')
+                          : t('selectFamily')
                       }
                     />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="none">No Family</SelectItem>
+                    <SelectItem value="none">{t('noFamily')}</SelectItem>
                     {families.map((family) => (
                       <SelectItem key={family.id} value={family.id}>
                         {family.code} - {family.name}
@@ -337,9 +343,9 @@ export function DesignForm({
         <form.Field name="plannedQuantity">
           {(field) => (
             <FormField
-              label="Planned Quantity"
+              label={t('plannedQuantity')}
               error={field.state.meta.errors[0]}
-              helpText="Number of units planned"
+              helpText={t('plannedQuantityHelp')}
             >
               <Input
                 name={field.name}
@@ -358,22 +364,18 @@ export function DesignForm({
           <div className="md:col-span-2 space-y-3 rounded-lg border border-border p-4">
             <div>
               <h3 className="text-sm font-semibold text-fg">
-                Change Order Workflows
+                {t('workflows')}
               </h3>
-              <p className="text-sm text-fg-muted">
-                Choose the workflow used when a change order of each type is
-                created for this design. Leave on Default to use the Change
-                Order type setting.
-              </p>
+              <p className="text-sm text-fg-muted">{t('workflowsHelp')}</p>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {(
                 [
-                  ['ecoWorkflowDefinitionId', 'ECO workflow'],
-                  ['ecnWorkflowDefinitionId', 'ECN workflow'],
-                  ['mcoWorkflowDefinitionId', 'MCO workflow'],
-                  ['deviationWorkflowDefinitionId', 'Deviation workflow'],
-                  ['xcoWorkflowDefinitionId', 'XCO workflow'],
+                  ['ecoWorkflowDefinitionId', t('ecoWorkflow')],
+                  ['ecnWorkflowDefinitionId', t('ecnWorkflow')],
+                  ['mcoWorkflowDefinitionId', t('mcoWorkflow')],
+                  ['deviationWorkflowDefinitionId', t('deviationWorkflow')],
+                  ['xcoWorkflowDefinitionId', t('xcoWorkflow')],
                 ] as const
               ).map(([fieldName, label]) => (
                 <form.Field key={fieldName} name={fieldName}>
@@ -386,10 +388,12 @@ export function DesignForm({
                         }
                       >
                         <SelectTrigger>
-                          <SelectValue placeholder="Use default" />
+                          <SelectValue placeholder={t('useDefault')} />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="default">Use default</SelectItem>
+                          <SelectItem value="default">
+                            {t('useDefault')}
+                          </SelectItem>
                           {drivingWorkflows.map((workflow) => (
                             <SelectItem key={workflow.id} value={workflow.id}>
                               {workflow.name}
@@ -409,7 +413,7 @@ export function DesignForm({
         <form.Field name="description">
           {(field) => (
             <FormField
-              label="Description"
+              label={tc('description')}
               error={field.state.meta.errors[0]}
               className="md:col-span-2"
             >
@@ -418,7 +422,7 @@ export function DesignForm({
                 value={field.state.value}
                 onChange={(e) => field.handleChange(e.target.value)}
                 onBlur={field.handleBlur}
-                placeholder="Design description..."
+                placeholder={t('descriptionPlaceholder')}
                 rows={3}
                 error={!!field.state.meta.errors.length}
               />
@@ -436,15 +440,15 @@ export function DesignForm({
             onClick={onCancel}
             disabled={isSubmitting}
           >
-            Cancel
+            {tc('cancel')}
           </Button>
         )}
         <Button type="submit" disabled={isSubmitting}>
           {isSubmitting
-            ? 'Saving...'
+            ? tc('saving')
             : design?.id
-              ? 'Update Design'
-              : 'Create Design'}
+              ? t('updateDesign')
+              : t('createDesign')}
         </Button>
       </div>
     </form>
